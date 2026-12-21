@@ -43,7 +43,9 @@ def log(kind, **fields):
         <= fields.keys()
     ):
         raise ValueError("Incomplete decision")
-    with ensure_private(ROOT / "memory" / (kind + ".jsonl")).open("a", encoding="utf-8") as f:
+    with ensure_private(ROOT / "memory" / (kind + ".jsonl")).open(
+        "a", encoding="utf-8"
+    ) as f:
         f.write(
             json.dumps(dict(fields, timestamp=now().isoformat()), allow_nan=False)
             + "\n"
@@ -64,7 +66,9 @@ def review(prices, records=None, benchmark="NIFTY"):
     if records is None:
         records = [
             json.loads(x)
-            for x in checked(ROOT / "memory/decisions.jsonl").read_text(encoding="utf-8").splitlines()
+            for x in checked(ROOT / "memory/decisions.jsonl")
+            .read_text(encoding="utf-8")
+            .splitlines()
         ]
     rows = []
     pending = []
@@ -122,5 +126,37 @@ def review(prices, records=None, benchmark="NIFTY"):
         **{
             k: sum(x[k] for x in rows) / len(rows) if rows else None
             for k in ("return_stock", "relative")
-        }
+        },
     )
+
+
+def visual_brief(as_of, *, scenario=None, stock=None, fmt="png", synthetic=False):
+    """Render one 3D chart from an existing analysis without rerunning models."""
+    from . import visuals
+
+    if (scenario is None) == (stock is None):
+        raise ValueError("Provide exactly one scenario or stock")
+    if scenario is not None:
+        chart = visuals.stress(
+            as_of, scenario["invested_value"], fmt=fmt, synthetic=synthetic
+        )
+        loss = chart["scenarios"][-1]["inr"]
+        line = f"A 30% fall would cost ₹{loss:,.2f} on ₹{chart['reference']:,.2f} invested, with cash unchanged."
+    else:
+        chart = visuals.valuation(
+            stock["symbol"],
+            as_of,
+            stock["price"],
+            stock["eps"],
+            stock["multiples"],
+            fmt=fmt,
+            synthetic=synthetic,
+        )
+        low, base, high = chart["scenarios"]
+        line = (
+            f"{stock['symbol']} at ₹{chart['reference']:,.2f}. "
+            f"Three illustrative values are ₹{low['inr']:,.2f}, ₹{base['inr']:,.2f} "
+            f"and ₹{high['inr']:,.2f}."
+        )
+    prefix = "Synthetic demo · " if synthetic else ""
+    return {**chart, "brief": f"{prefix}{chart['as_of']} · {line}"}

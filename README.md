@@ -16,6 +16,23 @@ The fictional portfolio starts at ₹800, including ₹300 cash. A 30% fall cost
 
 The demo and financial calculations can run offline after setup. Codex chat needs Codex access. Current prices, news and filings need authorized sources. No separate LLM key, web server or paid market feed is included.
 
+## Ask for a short answer and a 3D graph
+
+> Atlas, show the offline demo as a 3D risk graph and explain it in two sentences.
+
+![Synthetic portfolio stress chart with three numbered losses](docs/stress-demo.png)
+
+**Reading the graph** — The bottom axes show the share of invested exposure retained and the market decline. Height shows the rupee loss. Point 3 shows a ₹150 loss if the full ₹500 exposure falls by 30%. Cash stays unchanged.
+
+| Ask ATLAS | What you get |
+| --- | --- |
+| “Analyze NMDC with a 3D valuation chart. Keep it brief.” | A dated reference price, an earnings and P/E surface, and three illustrative prices if the inputs are supported. |
+| “Show my portfolio’s crash risk in 3D.” | A loss surface using the invested portion of your portfolio. |
+| “Save the last chart as PDF.” | A printable copy using the same assumptions. |
+| “Quick scan, text only.” | The main finding, evidence and uncertainty without a chart. |
+
+ATLAS renders a static PNG or PDF in the private `reports/` folder on the machine running the project. The chart functions run offline and reuse matching files. No browser, GPU, server or new dependency is required. A chart can be historical. Always check its date before acting. For Python examples see the [technical guide](RUNBOOK.md#local-3d-graphs).
+
 ## How the three agents work
 
 ```mermaid

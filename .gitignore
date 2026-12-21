@@ -31,3 +31,4 @@ private/
 .codex/config.toml
 .codex/auth.json
 /native/target/
+!docs/stress-demo.png

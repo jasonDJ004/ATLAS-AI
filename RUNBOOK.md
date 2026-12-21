@@ -29,3 +29,19 @@ For Monte Carlo use backend="python" or backend="rust" explicitly, or default au
 Use what_if.compare for joint comparisons. It calls monte_carlo.simulate_many with up to four portfolios, one covariance decomposition and one seeded sequence of market shocks. For an individual portfolio simulate uses the same batch engine. Across cases, the price frame must include every held security and candidate. Return order follows the supplied cases. Cash and fees are separate per case.
 
 With Rust enabled the valuation kernel takes one contiguous asset-by-path factor matrix and a portfolio-by-allocation matrix ending in cash. The kernel never modifies those inputs. Terminal buffers require eight bytes per path per distinct case, up to 32 MB for four million-path cases, plus working matrices. Prefer the standard path count unless a larger sample is useful. For local CPU comparisons use engine.bench_cpu with the same BLAS thread settings on each run.
+
+## Local 3D graphs
+
+Use the reference session date in ISO format. For a portfolio pass the existing snapshot's analysis or one result from what_if.compare. For a positive-EPS stock use the dated reference close, trailing per-share earnings and three justified increasing P/E assumptions. Do not pass stale evidence as current or infer missing valuations. Explain the assumptions and cite their sources separately.
+
+```python
+from engine.reporting import visual_brief
+
+# Synthetic examples only
+stock = dict(symbol="DEMO", price=100, eps=10, multiples=(8, 10, 12))
+view = visual_brief("2026-01-01", stock=stock, synthetic=True)
+print(view["brief"], view["chart"])
+risk = visual_brief("2026-01-01", scenario={"invested_value": 500}, synthetic=True, fmt="pdf")
+```
+
+The valuation surface covers EPS changes from −30% to +20%. Markers assume a 20% EPS cut at the low multiple, then flat EPS at the middle and high multiples. Stress markers use 100% of the invested value and 10%, 20% and 30% price shocks. They exclude cash, taxes and fees. Each result includes exact numeric scenarios. Changes to the date, inputs, synthetic flag or output type produce a different file. Cache hits do not refresh market evidence. Remove obsolete charts from reports when no longer required.
