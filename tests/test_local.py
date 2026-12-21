@@ -79,3 +79,66 @@ def test_simulation():
                 assert rust[key] == pytest.approx(value)
             elif key != "backend":
                 assert rust[key] == value
+
+
+@pytest.mark.parametrize("backend", ["python", pytest.param("rust", marks=native)])
+def test_joint_paths(backend):
+    from engine.monte_carlo import simulate_many
+
+    rng = np.random.default_rng(33)
+    prices = pd.DataFrame(
+        np.exp(rng.normal(0, 0.01, (100, 5)).cumsum(0)), columns=list("ABCDE")
+    )
+    cases = [
+        ({"A": 123.4, "B": 54.3}, 11, 0),
+        ({"C": 43.5}, 9, 0.3),
+        ({"B": 232, "D": 333, "E": 50}, 40, 11.25),
+        ({}, 73, 0),
+    ]
+    options = dict(n=8199, seed=71, months=6)
+    joint = simulate_many(cases, prices, backend=backend, **options)
+    for (values, cash, fees), result in zip(cases, joint, strict=True):
+        expected = simulate(
+            values, prices, cash, entry_fees=fees, backend="python", **options
+        )
+        assert result["backend"] == backend
+        for key in (
+            "mean",
+            "median",
+            "initial",
+            "probability_loss",
+            "es95",
+            "p5",
+            "p95",
+        ):
+            assert result[key] == pytest.approx(expected[key], rel=1e-11, abs=1e-9)
+
+
+@pytest.mark.parametrize("extra", [0, 100])
+def test_comparison_cash(extra):
+    from engine.what_if import compare
+
+    result = compare(
+        {"A": dict(quantity=1, average=50, sector="IT")},
+        dict(A=50, B=25, C=20),
+        300,
+        "B",
+        "C",
+        150,
+        contribution=extra,
+        protected=[],
+        prices=pd.DataFrame(dict(A=[40, 42, 50], B=[25, 26, 25], C=[24, 21, 20])),
+    )
+    assert result["current"]["simulation"]["initial"] == 350
+    for key in "ABC":
+        assert result[key]["simulation"]["initial"] == pytest.approx(350 + extra)
+    result["C"]["weights"].clear()
+    assert result["current"]["weights"]
+
+
+@native
+def test_native_allocation_guard():
+    with pytest.raises(ValueError):
+        native_stats.value_batch(
+            native_stats.functions("rust")[1], np.ones((2, 3)), np.ones((2, 2))
+        )

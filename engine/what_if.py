@@ -1,12 +1,13 @@
 """Immutable mark-to-market scenarios. Positive orders buy, negative orders sell."""
 
+from copy import deepcopy
 from .data_provider import read
 from .portfolio import number, shares
 from .position_sizing import affordable
 from .transaction_costs import charges
 from .risk_analysis import risk, score
 from .stress_testing import stress
-from .monte_carlo import simulate
+from .monte_carlo import simulate, simulate_many
 
 
 def scenario(
@@ -21,6 +22,7 @@ def scenario(
     contribution=0,
     ratings=None,
     rates=None,
+    _cases=None,
     **simulation
 ):
     protected = (
@@ -84,9 +86,13 @@ def scenario(
     if prices is not None:
         metrics = risk(values, prices, cash)
         components["volatility"] = min(100, 250 * metrics["volatility"])
-        result.update(
-            risk=metrics, simulation=simulate(values, prices, cash, entry_fees=fees, **simulation)
-        )
+        result["risk"] = metrics
+        if _cases is None:
+            result["simulation"] = simulate(
+                values, prices, cash, entry_fees=fees, **simulation
+            )
+        else:
+            _cases.append((values, cash, fees))
     result["risk_score"] = score(components, limits) if total else None
     return result
 
@@ -100,21 +106,49 @@ def compare(
     budget,
     quantity=None,
     contribution=0,
-    **kwargs
+    *,
+    prices=None,
+    sectors=None,
+    protected=None,
+    ratings=None,
+    rates=None,
+    **simulation
 ):
     if target == alternative:
         raise ValueError("Choose a distinct alternative")
     if number(budget) > number(cash) + number(contribution):
         raise ValueError("Insufficient cash")
 
-    def run(orders, extra):
-        return scenario(book, quotes, cash, orders, contribution=extra, **kwargs)
+    cases = []
 
-    out = {"current": run({}, 0), "C": run({}, contribution)}
+    def run(orders, extra):
+        return scenario(
+            book,
+            quotes,
+            cash,
+            orders,
+            contribution=extra,
+            prices=prices,
+            sectors=sectors,
+            protected=protected,
+            ratings=ratings,
+            rates=rates,
+            _cases=cases,
+        )
+
+    out = {"current": run({}, 0)}
+    if number(contribution):
+        out["C"] = run({}, contribution)
     for option, s in [("A", target), ("B", alternative)]:
-        max_n = affordable(budget, quotes[s], (kwargs.get("rates") or {}).get(s))
+        max_n = affordable(budget, quotes[s], (rates or {}).get(s))
         n = shares(quantity) if option == "A" and quantity is not None else max_n
         if n > max_n:
             raise ValueError("Insufficient budget including charges")
         out[option] = run({s: n}, contribution)
+    if prices is not None:
+        reports = simulate_many(cases, prices, **simulation)
+        for item, report in zip(out.values(), reports, strict=True):
+            item["simulation"] = report
+    if "C" not in out:
+        out["C"] = deepcopy(out["current"])
     return out

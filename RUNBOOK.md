@@ -23,3 +23,9 @@ Use engine.stream.QuoteMonitor(book, cash) for a single fixed holdings snapshot.
 Each update adjusts the running market value by the change in one position. A bounded heap tracks the oldest observation. An older or duplicate tick returns False. Invalid or unknown ticks raise ValueError. Missing or stale holdings block aggregate valuation. Never pass a full tick stream to the model. Summarize the latest state and keep the source and time for each quote available to ATLAS.
 
 For Monte Carlo use backend="python" or backend="rust" explicitly, or default auto with ATLAS_RUST=1 for optional acceleration. Use the backend in the result to describe what actually ran. Python generates the same seeded correlated draws in both cases. The Rust library reorders only the private array of terminal values for percentile selection. The original historical frame is unchanged.
+
+## CPU use in v1.3
+
+Use what_if.compare for joint comparisons. It calls monte_carlo.simulate_many with up to four portfolios, one covariance decomposition and one seeded sequence of market shocks. For an individual portfolio simulate uses the same batch engine. Across cases, the price frame must include every held security and candidate. Return order follows the supplied cases. Cash and fees are separate per case.
+
+With Rust enabled the valuation kernel takes one contiguous asset-by-path factor matrix and a portfolio-by-allocation matrix ending in cash. The kernel never modifies those inputs. Terminal buffers require eight bytes per path per distinct case, up to 32 MB for four million-path cases, plus working matrices. Prefer the standard path count unless a larger sample is useful. For local CPU comparisons use engine.bench_cpu with the same BLAS thread settings on each run.

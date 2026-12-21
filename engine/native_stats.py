@@ -25,21 +25,48 @@ def _load():
     )
     function.argtypes = (array, ctypes.c_size_t, ctypes.c_double, array)
     function.restype = ctypes.c_int
-    return function
+    valuation = library.atlas_value_v1
+    matrix = np.ctypeslib.ndpointer(
+        dtype=np.float64, ndim=2, flags=("C_CONTIGUOUS", "ALIGNED")
+    )
+    destination = np.ctypeslib.ndpointer(
+        dtype=np.float64, ndim=2, flags=("C_CONTIGUOUS", "ALIGNED", "WRITEABLE")
+    )
+    valuation.argtypes = (matrix, matrix, destination, *([ctypes.c_size_t] * 3))
+    valuation.restype = ctypes.c_int
+    return function, valuation
 
 
-def accelerated(terminal, initial, backend):
-    """Consumes the private simulation buffer. Never pass caller-owned prices."""
+def functions(backend):
     if backend not in ("auto", "rust", "python"):
         raise ValueError("Expected auto, python or rust")
     if backend == "python" or (backend == "auto" and os.getenv("ATLAS_RUST") != "1"):
         return None
     try:
-        function = _load()
+        return _load()
     except (OSError, AttributeError) as exc:
         if backend == "auto":
             return None
         raise RuntimeError("Build the ATLAS Rust library first") from exc
+
+
+def value_batch(kernel, factors, allocations):
+    assets, paths = factors.shape
+    count, width = allocations.shape
+    if width != assets + 1:
+        raise ValueError("Allocation width must include all assets and cash")
+    output = np.empty((count, paths))
+    if kernel(factors, allocations, output, assets, paths, count):
+        raise ValueError("Invalid valuation dimensions")
+    return output
+
+
+def accelerated(terminal, initial, backend):
+    """Consumes the private simulation buffer. Never pass caller-owned prices."""
+    kernels = functions(backend)
+    if kernels is None:
+        return None
+    function = kernels[0]
     output = np.empty(10)
     if function(terminal, terminal.size, initial, output):
         raise ValueError("Invalid terminal values")

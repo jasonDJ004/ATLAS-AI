@@ -70,18 +70,22 @@ Python works by itself. For large simulations, install stable Rust with Cargo 1.
 
 > Build the optional Rust accelerator locally with python -m engine.build_native. Run the native tests and benchmark. Use ATLAS_RUST=1 for this session and report the backend that actually ran.
 
-The Rust crate has no third-party dependencies. It computes percentiles, expected shortfall and gain/loss probabilities. Python still handles historical data, random draws and covariance. This speeds up local math. It does not change model reasoning speed, market data latency or prediction quality.
+The Rust crate has no third-party dependencies. It values each portfolio inside the main simulation loop, then computes percentiles, expected shortfall and gain/loss probabilities. Python still handles historical data, random draws and covariance. This speeds up local math. It does not change model reasoning speed, market data latency or prediction quality.
 
 ### Measured example
 
 Synthetic benchmark on one Linux x86-64 workspace with Python 3.12, NumPy 2.3.5, one OpenBLAS thread and the Rust release build. Median of five timed runs after warm-up, three assets, 504 price observations and one million paths.
 
-| Work | Python | Rust enabled | Speedup |
+| Median process CPU time | v1.2 Rust | v1.3 Python | v1.3 Rust |
 | --- | ---: | ---: | ---: |
-| Terminal statistics | 47.70 ms | 9.73 ms | 4.90× |
-| Complete simulation | 102.12 ms | 56.23 ms | 1.82× |
+| One portfolio | 56.6 ms | 81.3 ms | 51.6 ms |
+| WHAT-IF comparison | 247.3 ms | 195.1 ms | 88.1 ms |
 
-The Python quote monitor processed about 125,000 synthetic updates per second across 50 holdings in one local run. This excludes network and chat latency. Results vary by hardware. Run the benchmark on your own machine before planning workloads.
+The comparison used **64% less CPU time** than v1.2 with Rust enabled. Both v1.3 backends generate the correlated market paths once and reuse them for the current portfolio, two purchases and cash. When there is no contribution, keeping cash gives the same result as the current portfolio, so ATLAS reuses that calculation. Rust skips zero exposures and processes consecutive path values together. These improvements combine shared work and native acceleration.
+
+Reproduce on your machine with `python -m engine.bench_cpu`. For a single OpenBLAS thread, set `OPENBLAS_NUM_THREADS=1` before launching Python. This setting applies to OpenBLAS only. The Rust loop does not start additional worker threads. CPU time measures processor work, while elapsed time measures how long you wait. Results depend on hardware, portfolio size and system load.
+
+After upgrading, rerun `python -m engine.build_native` and restart Python. A v1.2 binary lacks the new valuation function. Automatic mode uses the Python fallback if that function is missing.
 
 ## Developer setup
 
@@ -103,6 +107,7 @@ python -m engine.build_native
 export ATLAS_RUST=1
 python -m pytest -q
 python -m engine.benchmark
+python -m engine.bench_cpu
 ```
 
 On PowerShell replace the export line with `$env:ATLAS_RUST="1"`. Set the value to `0` to disable automatic acceleration. Only load a library compiled from trusted source. Rebuild after upgrades and restart long-running Python sessions.
