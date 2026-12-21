@@ -53,3 +53,7 @@ For every individual equity analysis, quick scan, buy/sell assessment or price c
 
 ## Price charts
 For stock price, technical or TradingView-style charts prefer engine.candles.candles over 3D graphs. Use it as the primary chart for standard stock analyses when verified completed OHLCV exists, unless a different chart or text only is requested. Follow RUNBOOK.md. Use the existing dated bars. Never generate fictional candles for real securities. If data is missing, explain the gap. Give the timestamp, source link, timeframe, last close and a short interpretation in chat. Disclose stale data and source discrepancies. For simple chart exports do not repeat research. Use engine.demo.candle_demo only for an explicitly synthetic demo.
+
+## Rank a supplied stock list
+
+For requests to pick or shortlist stocks from a list, assemble a common dated research snapshot and use engine.screener.screen. Obtain ORACLE's comparable evidence and SENTINEL's independent risk reviews. Use the configured opportunity grades and document the cited evidence for each grade. Set complete and critical only after reviewing the evidence. Report the ranked shortlist, scores, strongest reasons and any material exclusions. A ranking starts deeper research. Apply affordability, suitability and WHAT-IF checks before a trade proposal.

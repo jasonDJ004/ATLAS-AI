@@ -1,5 +1,6 @@
 //! Local portfolio valuation and terminal statistics. No dependencies, files or network.
 mod valuation;
+mod screen;
 use std::cmp::Ordering;
 
 // Partition once per requested rank, retaining the already partitioned prefix.

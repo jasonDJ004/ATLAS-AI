@@ -87,3 +87,11 @@ python -m pytest -q
 ```
 
 [Research sources](RESEARCH.md) · [Risk models](RISK.md) · [Agent instructions](AGENTS.md) · [Technical guide](RUNBOOK.md)
+
+## Screen a list of stocks
+
+> Atlas, shortlist the top three from NMDC, Coal India, Tata Steel, JSW Steel and Vedanta. Explain the ranking and show any exclusions.
+
+The screener ranks a supplied universe using the configured opportunity weights for fundamentals, valuation, growth, technicals, intelligence and suitability. ATLAS gathers and grades evidence first. The Rust backend scores eligible rows and sorts them in one call. Stale or unverified quotes, incomplete reviews and critical risk flags exclude a candidate. The result is a research shortlist. [Screener input format](RUNBOOK.md#batch-stock-screening)
+
+Build the local Rust library with `python -m engine.build_native`. Screening uses it automatically when available and otherwise uses Python.

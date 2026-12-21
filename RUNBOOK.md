@@ -107,3 +107,7 @@ python -m engine.bench_cpu
 ```
 
 On PowerShell replace the export line with `$env:ATLAS_RUST="1"`. Set the value to `0` to disable automatic acceleration. Only load a library compiled from trusted source. Rebuild after upgrades and restart long-running Python sessions.
+
+## Batch stock screening
+
+Pass an iterable of dictionaries to `engine.screener.screen(candidates, limit=5, backend="auto")`. Each row needs an exchange-qualified `symbol`, `components` containing the configured opportunity grades from 0 to 100, an authorized `quote` with INR price, timestamp, source and verification status, plus boolean `complete` and `critical` review outcomes. Document the evidence behind every grade. Normalize valuation and growth against suitable peers before screening mixed industries. Use `backend="rust"` to require the native library. Results include the backend, eligible count, shortlist and excluded symbols with reasons. The scoring engine consumes supplied research and quotes.
