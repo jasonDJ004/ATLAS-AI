@@ -1,6 +1,8 @@
 # ATLAS AI
 
-Research Indian stocks and ETFs in Codex chat. ATLAS combines company research, technical charts and portfolio risk in one answer. It uses INR and IST and never places orders.
+## Description
+
+ATLAS AI is a research-only Codex agent for Indian stocks and ETFs. It combines dated market evidence, technical charts, sector comparisons and portfolio simulations in one answer. It supports NSE and BSE securities, reports in INR and IST, and uses an optional local Rust accelerator for large simulations.
 
 [Download the latest release](https://github.com/jasonDJ004/ATLAS-AI/releases/latest) · [Setup and optional Rust](RUNBOOK.md#developer-setup) · [Privacy](SECURITY.md)
 
@@ -11,6 +13,26 @@ Research Indian stocks and ETFs in Codex chat. ATLAS combines company research, 
 3. Paste this request into chat.
 
 > Read AGENTS.md, set up a virtual environment with requirements.txt and show the offline candlestick demo.
+
+## How the agents work
+
+| Agent | Role |
+| --- | --- |
+| ATLAS | Runs the conversation, checks portfolio constraints, delegates research, runs calculations and writes the final answer |
+| ORACLE | Verifies prices, history, filings and announcements, selects comparable companies and explains business developments |
+| SENTINEL | Challenges the investment case and checks leverage, concentration, liquidity, downside and portfolio fit |
+
+1. **Build one dated snapshot.** ATLAS identifies the security and timeframe, checks available market sources and reads relevant holdings, cash, budget, horizon, risk tolerance and protected positions.
+2. **Research in parallel.** ORACLE checks sources and business relevance. SENTINEL independently reviews downside and portfolio exposure. Simple questions stay in the main conversation.
+3. **Compare.** Match companies by industry, reporting period and accounting basis. Discuss why a stock trades above or below its peers and identify missing evidence.
+4. **Simulate.** WHAT-IF compares the proposed purchase, an eligible alternative and cash against the current portfolio. It accounts for whole shares, estimated charges and contributions. It uses shared market paths across choices and checks cash limits and protected holdings.
+5. **Report.** ATLAS leads with the decision, dated prices, key risks and source links. It can include candlesticks or 3D charts. Critical evidence gaps lead to **WAIT FOR DATA**.
+
+| Mode | Scope |
+| --- | --- |
+| Quick | Prices, recent developments, support and resistance, and major risks |
+| Standard (default) | Both specialist reviews, valuation, portfolio risk and 10,000 simulation paths when relevant |
+| Deep | More extensive research and stress scenarios, typically 100,000 paths when relevant, with up to one million on request when feasible |
 
 ## Automatic support and resistance
 
@@ -34,8 +56,24 @@ In the fictional example above, ₹129.40 closed inside the ₹122.85–₹135.3
 | “What if I buy five shares?” | Costs and portfolio changes versus an alternative and cash |
 | “Show a 30% market crash in 3D.” | Estimated loss in rupees with cash held flat |
 
-**ATLAS** leads the analysis. **ORACLE** checks filings, news and price history. **SENTINEL** challenges the investment case and measures downside.
+## Data, portfolio and privacy
 
-For personal analysis, import a redacted Zerodha CSV or use an authorized read-only connection. Live data is not bundled. Personal records are stored in plaintext. Keep your workspace private and never share credentials.
+- **Market data** comes from available authorized sources or user-provided files. Check each quote's timestamp and exchange. The offline demo uses synthetic prices and holdings.
+- **Portfolio setup** accepts a redacted Zerodha holdings CSV or manually entered positions. Confirm quantities and average cost, then specify available cash separately from your budget. Provide your horizon and risk preferences so ATLAS can personalize comparisons. Say “Atlas, protect TATASILVER from suggested selling” if appropriate.
+- **Kite MCP** can supply authorized read-only holdings, positions, funds, quotes and history when the tools are available. The agent runs in research-only mode. Live feeds depend on the connection and available permissions.
+- **Private state** lives in `data/`, `memory/`, `reports/` and `config/watchlist.json`. These files can contain plaintext financial records and are excluded from Git. Keep your workspace private and credentials out of chat and project files. [Privacy guide](SECURITY.md)
 
-[Research sources](RESEARCH.md) · [Risk models](RISK.md) · [Technical guide](RUNBOOK.md)
+## Local engine and verification
+
+Python handles finance calculations. Optional Rust code accelerates portfolio valuation and statistics in Monte Carlo runs. Python remains available as a fallback. Candlesticks and 3D charts render to local PNG or PDF. [Developer setup and Rust build](RUNBOOK.md#developer-setup)
+
+The workspace validation passed **289 Python tests with Rust enabled and 4 Rust tests**, including **201 new synthetic trading cases** for buys and sells, fees, contributions, crash exposure, cash and position limits, protected holdings and quote freshness. These cases exercise calculation and decision logic using known inputs. [Trading simulation tests](tests/test_trading_simulation.py)
+
+Run tests from the project folder after installing the dependencies.
+
+```bash
+python -m pytest -q tests/test_trading_simulation.py
+python -m pytest -q
+```
+
+[Research sources](RESEARCH.md) · [Risk models](RISK.md) · [Agent instructions](AGENTS.md) · [Technical guide](RUNBOOK.md)
