@@ -45,3 +45,23 @@ risk = visual_brief("2026-01-01", scenario={"invested_value": 500}, synthetic=Tr
 ```
 
 The valuation surface covers EPS changes from −30% to +20%. Markers assume a 20% EPS cut at the low multiple, then flat EPS at the middle and high multiples. Stress markers use 100% of the invested value and 10%, 20% and 30% price shocks. They exclude cash, taxes and fees. Each result includes exact numeric scenarios. Changes to the date, inputs, synthetic flag or output type produce a different file. Cache hits do not refresh market evidence. Remove obsolete charts from reports when no longer required.
+
+## Matched sector comparisons
+
+For the offline example use the following calls. Real research starts with sourced rows, never the demo.
+
+```python
+from engine.demo import peer_demo
+from engine.peers import markdown
+from engine.visuals import peers
+
+result = peer_demo()
+print(markdown(result))
+chart = peers(result)
+```
+
+1. ORACLE builds a candidate universe from available classifications and filings. Match the primary profit driver first. For NMDC check iron-ore sales exposure, captive consumption and processing mix. Keep integrated steel producers separate. Do not choose names based on attractive valuations.
+2. Each row requires symbol (NSE: or BSE:), issuer (stable company ID shared across listings), sector, industry, model (company or lender), basis (consolidated or standalone), period (same end date and duration), as_of (common price session YYYY-MM-DD), published (latest disclosure date used), source (HTTPS), and metrics. Verify the issuer, financial period, publication time and price sources independently. Include all links in chat. The engine validates input consistency but cannot authenticate a URL or discover the universe alone.
+3. Use engine.peers.annual_row(symbol, records, price, **metadata) with engine.fundamentals inputs or supply matching metric keys directly. Rates are fractions. Align earnings periods, corporate actions, multiples and currency. For trailing metrics label the full interval. Do not compare historical FY multiples against trailing multiples. Use negative or missing P/E as unavailable.
+4. Run engine.peers.compare_sector(target, universe). Report excluded names with reasons. Each metric needs two usable peers for an unweighted median. The target is excluded. The premium equals target multiple divided by peer median minus one. A negative value indicates a discount. Use stats for valid counts and markdown(result) for the compact table. Never override freshness, suitability or risk checks.
+5. Use engine.visuals.peers(result) for PNG or pass fmt="pdf". The three axes use P/E, ROE and D/E for ordinary companies, or P/B, ROE and GNPA for lenders. If the axes lack data or there are more than five peers, use the table and disclose limitations.

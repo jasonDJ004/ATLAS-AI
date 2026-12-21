@@ -48,3 +48,35 @@ def visual_demo(fmt="png"):
         synthetic=True,
         fmt=fmt,
     )
+
+
+def peer_demo():
+    """Offline sample, never used as live market evidence."""
+    from .peers import compare_sector
+
+    def fixture(i, pe, roe, debt, growth):
+        return dict(
+            symbol=f"NSE:DEMO{i}",
+            issuer=f"Example {i}",
+            sector="Materials",
+            industry="Mining",
+            model="company",
+            basis="consolidated",
+            period="FY2025",
+            as_of="2025-06-30",
+            published="2025-05-15",
+            source="https://example.invalid",
+            metrics=dict(
+                pe=pe, roe=roe, debt_equity=debt, eps_growth=growth, dividend_yield=0.02
+            ),
+        )
+
+    return compare_sector(
+        fixture(1, 8, 0.23, 0.2, 0.12),
+        [
+            fixture(2, 11, 0.17, 0.6, 0.05),
+            fixture(3, 9, 0.10, 0.9, -0.03),
+            fixture(4, 13, 0.26, 0.35, 0.16),
+        ],
+        synthetic=True,
+    )

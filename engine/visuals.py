@@ -247,3 +247,126 @@ def _render(kind, name, as_of, reference, eps, points, rows, synthetic, fmt):
         fig.clear()
         write_private(path, buf.getvalue())
     return result
+
+
+def peers(report, fmt="png"):
+    """Direct peer scatter with readable numeric comparison alongside it."""
+    from .peers import cells, LABELS
+
+    if fmt not in ("png", "pdf"):
+        raise ValueError("Choose png or pdf")
+    rows = report["rows"]
+    main = rows[0]
+    if len(rows) > 6:
+        raise ValueError("Use the table for more than five peers")
+    primary = report["primary"]
+    risk = "gnpa" if main["model"] == "lender" else "debt_equity"
+    keys = (primary, "roe", risk)
+    if len(rows) < 3 or any(r["metrics"][k] is None for r in rows for k in keys):
+        raise ValueError(
+            "Need a target and at least two peers with complete chart axes"
+        )
+    payload = json.dumps([1, report, fmt], sort_keys=True, allow_nan=False)
+    path = checked(
+        ROOT / "reports" / f"peers-{sha256(payload.encode()).hexdigest()[:24]}.{fmt}",
+        ROOT,
+    )
+    if path.exists() and path.stat().st_size:
+        return path
+    private_dir(path.parent)
+    from matplotlib.figure import Figure
+    from matplotlib.backends.backend_agg import FigureCanvasAgg
+    from matplotlib import rc_context
+
+    with rc_context(
+        {"text.usetex": False, "text.parse_math": False, "font.family": "DejaVu Sans"}
+    ):
+        fig = Figure(figsize=(14, 7.5), dpi=130, facecolor="#f7f9fb")
+        FigureCanvasAgg(fig)
+        ink, teal, sub = "#112b42", "#007d73", "#456079"
+
+        def label(x, y, t, size=11, color=ink, bold=False):
+            fig.text(
+                x,
+                y,
+                t,
+                fontsize=size,
+                color=color,
+                weight="bold" if bold else "normal",
+                va="center",
+            )
+
+        label(0.04, 0.93, "ATLAS    /    SECTOR COMPARISON", 11, teal, True)
+        label(
+            0.68,
+            0.93,
+            ("SYNTHETIC DEMO    /    " if report["synthetic"] else "AS OF    /    ")
+            + main["as_of"],
+            10,
+            sub,
+            True,
+        )
+        label(
+            0.04,
+            0.83,
+            main["symbol"] + "   /   " + main["industry"][:42],
+            22,
+            ink,
+            True,
+        )
+        label(0.04, 0.755, report["brief"], 12, sub)
+        ax = fig.add_axes(
+            [0.02, 0.125, 0.41, 0.57], projection="3d", facecolor="#f7f9fb"
+        )
+        ax.view_init(elev=23, azim=-56)
+        ax.set_box_aspect((1.1, 1, 0.78), zoom=1.05)
+        ax.set_xlabel(LABELS[primary] + " (×)", labelpad=7)
+        ax.set_ylabel("ROE (%)", labelpad=7)
+        ax.set_zlabel("GNPA (%)" if risk == "gnpa" else "Debt / equity (×)", labelpad=6)
+        ax.tick_params(labelsize=8, colors=sub)
+        for i, r in enumerate(rows):
+            m = r["metrics"]
+            point = (
+                m[primary],
+                100 * m["roe"],
+                m[risk] * (100 if risk == "gnpa" else 1),
+            )
+            ax.text(
+                *point,
+                str(i + 1),
+                color="white",
+                ha="center",
+                va="center",
+                weight="bold",
+                bbox=dict(
+                    boxstyle="circle,pad=.39", fc=teal if i == 0 else ink, ec="white"
+                ),
+            )
+            ax.scatter(*point, s=0)
+        ax.margins(0.15)
+        table = cells(report)
+        for i, line in enumerate(table):
+            line = line[:4]
+            if 0 < i < len(table) - 1:
+                line[0] = f"{i}   " + line[0]
+            for x, value in zip((0.49, 0.722, 0.805, 0.89), line):
+                label(
+                    x,
+                    0.635 - i * 0.061,
+                    value,
+                    10,
+                    teal if i == 1 else ink,
+                    i in (0, 1, len(table) - 1),
+                )
+        label(
+            0.04,
+            0.074,
+            f"{main['period']}   /   {main['basis'].title()}   /   Peer median excludes the subject company.",
+            10,
+            sub,
+        )
+        buf = BytesIO()
+        fig.savefig(buf, format=fmt)
+        fig.clear()
+        write_private(path, buf.getvalue())
+        return path

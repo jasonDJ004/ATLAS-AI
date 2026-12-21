@@ -32,3 +32,4 @@ private/
 .codex/auth.json
 /native/target/
 !docs/stress-demo.png
+!docs/sector-demo.png

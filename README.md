@@ -33,6 +33,20 @@ The demo and financial calculations can run offline after setup. Codex chat need
 
 ATLAS renders a static PNG or PDF in the private `reports/` folder on the machine running the project. The chart functions run offline and reuse matching files. No browser, GPU, server or new dependency is required. A chart can be historical. Always check its date before acting. For Python examples see the [technical guide](RUNBOOK.md#local-3d-graphs).
 
+## Compare a stock with its sector
+
+> Atlas, compare NMDC with other Indian iron-ore miners. Show the peer median and a 3D graph. Explain whether lower valuation comes with additional risks.
+
+ATLAS includes a same-industry comparison in standard and deep stock research. ORACLE selects comparable businesses and gathers dated evidence. SENTINEL checks differences such as debt and exposure to commodity prices. ATLAS shows the numbers together and explains what could justify a premium or discount.
+
+- **Operating companies** — compare P/E, return on equity, debt-to-equity, EPS growth and dividend yield.
+- **Lenders** — focus on price-to-book value, return on equity and gross non-performing assets. Compare banks with similar banks.
+- **Limited evidence** — if fewer than two comparable values exist, the median for that metric stays blank. A loss-making company is excluded from P/E calculations. Same-sector businesses with different economics are discussed separately.
+
+![Synthetic example of a 3D comparison against three peers](docs/sector-demo.png)
+
+The example uses fictional companies. The first trades at 8× earnings versus 11× for its three peers, a 27.3% discount. That gap alone cannot tell you whether it is a good purchase. Try “Atlas, run the offline sector comparison demo.” Actual comparisons require verified financial and price inputs from accessible sources.
+
 ## How the three agents work
 
 ```mermaid
