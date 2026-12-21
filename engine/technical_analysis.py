@@ -31,6 +31,39 @@ def rsi_series(close, n=14):
     return (100 * up / total).mask(total == 0, 50).reindex(close.index)
 
 
+LEVEL_WINDOW = 20
+
+
+def prior_levels(high, low):
+    """Rolling boundaries for each bar, excluding the bar under review."""
+    return (
+        low.shift().rolling(LEVEL_WINDOW).min(),
+        high.shift().rolling(LEVEL_WINDOW).max(),
+    )
+
+
+def level_brief(close, support, resistance):
+    """Describe a close relative to its previous range, without a trade signal."""
+    if pd.isna(support) or pd.isna(resistance):
+        return "Support and resistance unavailable · need 21 complete high/low bars"
+    if close > resistance:
+        position = "Closed above resistance"
+    elif close < support:
+        position = "Closed below support"
+    elif support == resistance:
+        position = "Flat prior range"
+    elif close == support:
+        position = "At support"
+    elif close == resistance:
+        position = "At resistance"
+    else:
+        position = "Inside range"
+    return (
+        f"Prior {LEVEL_WINDOW} bars · Support ₹{support:,.2f} · "
+        f"Resistance ₹{resistance:,.2f} · {position}"
+    )
+
+
 def technical(bars, nifty=None):
     """Calculate latest metrics, using only complete windows."""
     if bars.empty or not bars.index.is_unique or not bars.index.is_monotonic_increasing:
@@ -81,10 +114,11 @@ def technical(bars, nifty=None):
         tr = pd.concat(
             [hi - lo, (hi - close.shift()).abs(), (lo - close.shift()).abs()], axis=1
         ).max(axis=1)
+        support, resistance = prior_levels(hi, lo)
         out.update(
             atr14=_wilder(tr),
-            support=lo.shift().rolling(20).min().iloc[-1],
-            resistance=hi.shift().rolling(20).max().iloc[-1],
+            support=support.iloc[-1],
+            resistance=resistance.iloc[-1],
         )
     if "volume" in bars:
         vol = bars.volume.astype(float)

@@ -89,3 +89,39 @@ def test_invalid_history(bars):
     for kwargs in (dict(fmt="../pdf"), dict(count=301), dict(interval="tick")):
         with pytest.raises(ValueError):
             candles.candles("NSE:DEMO", bars, source="fixture", **kwargs)
+
+
+@pytest.mark.parametrize(
+    "close,label",
+    [
+        (103, "Closed above resistance"),
+        (97, "Closed below support"),
+        (98, "At support"),
+        (102, "At resistance"),
+        (100, "Inside range"),
+    ],
+)
+def test_levels_exclude_current_and_expired_bars(bars, close, label):
+    from engine.technical_analysis import level_brief
+
+    data = bars.tail(22).copy()
+    for idx in (data.index[0], data.index[-1]):
+        data.loc[idx, ["low", "high"]] = [80, 120]
+    data.loc[data.index[-1], "close"] = close
+    result = technical(data)
+    assert (result["support"], result["resistance"]) == (98, 102)
+    assert label in level_brief(close, result["support"], result["resistance"])
+
+
+def test_levels_survive_crop(bars):
+    data = bars.tail(21).copy()
+    data.loc[data.index[0], ["low", "high"]] = [81, 115]
+    view = candles.candles("NSE:DEMO", data, source="fixture", count=5, synthetic=True)
+    assert view["latest"]["support"] == 81 and view["latest"]["resistance"] == 115
+    assert "Support ₹81.00" in view["brief"] and "Resistance ₹115.00" in view["brief"]
+
+
+def test_levels_need_prior_history(bars):
+    view = candles.candles("NSE:DEMO", bars.tail(20), source="fixture", synthetic=True)
+    assert view["latest"]["support"] is None and view["latest"]["resistance"] is None
+    assert "unavailable" in view["brief"]

@@ -9,7 +9,7 @@ import numpy as np
 import pandas as pd
 
 from .storage import ROOT, checked, private_dir, write_private
-from .technical_analysis import rsi_series
+from .technical_analysis import LEVEL_WINDOW, level_brief, prior_levels, rsi_series
 
 FIELDS = ["open", "high", "low", "close", "volume"]
 INTERVALS = ("1m", "5m", "15m", "30m", "1h", "1D", "1W", "1M")
@@ -52,6 +52,7 @@ def prepare(bars, interval):
     for window in (20, 50, 200):
         df[f"sma{window}"] = df.close.rolling(window).mean()
     df["rsi"] = rsi_series(df.close)
+    df["support"], df["resistance"] = prior_levels(df.high, df.low)
     return df
 
 
@@ -71,7 +72,7 @@ def candles(
     stamp = frame.index[-1].strftime(
         "%d %b %Y" if interval in ("1D", "1W", "1M") else "%d %b %Y  %H:%M IST"
     )
-    digest = sha256(json.dumps([2, symbol, source, interval, fmt, synthetic]).encode())
+    digest = sha256(json.dumps([3, symbol, source, interval, fmt, synthetic]).encode())
     digest.update(frame.index.astype(str).str.cat(sep="|").encode())
     digest.update(frame.to_numpy().tobytes())
     path = checked(ROOT / "reports" / f"candles-{digest.hexdigest()[:24]}.{fmt}", ROOT)
@@ -83,7 +84,8 @@ def candles(
     prefix = "Synthetic demo · " if synthetic else ""
     return dict(
         chart=path,
-        brief=f"{prefix}{symbol} · {interval} · {stamp} · ₹{last.close:,.2f} ({change:+.2%})",
+        brief=f"{prefix}{symbol} · {interval} · {stamp} · ₹{last.close:,.2f} ({change:+.2%})\n"
+        + level_brief(last.close, last.support, last.resistance),
         bars=len(frame),
         change=float(change),
         synthetic=synthetic,
@@ -217,6 +219,40 @@ def _draw(df, symbol, source, interval, stamp, change, fmt, synthetic):
                     c,
                     10,
                     True,
+                )
+
+        if pd.isna(last.support):
+            text(
+                0.965,
+                0.862,
+                "Support and resistance unavailable   /   Need 21 bars",
+                muted,
+                10,
+                False,
+                "right",
+            )
+        else:
+            for label, level, color, anchor, dash in (
+                ("Support", last.support, "#50e3b6", 0.745, (6, 3)),
+                ("Resistance", last.resistance, "#ff8890", 0.965, (2, 2)),
+            ):
+                text(
+                    anchor,
+                    0.862,
+                    f"{label} ({LEVEL_WINDOW})   ₹{level:,.2f}",
+                    color,
+                    10,
+                    True,
+                    "right",
+                )
+                price.hlines(
+                    level,
+                    max(-0.5, len(df) - LEVEL_WINDOW - 1.5),
+                    len(df) + 0.5,
+                    color=color,
+                    linestyles=(0, dash),
+                    linewidth=1.6,
+                    zorder=4,
                 )
 
         def tag(ax, y, c, label):

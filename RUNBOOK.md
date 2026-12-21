@@ -77,3 +77,33 @@ print(view["brief"], view["chart"])
 ```
 
 Supply ascending, unique completed bar timestamps in a pandas DatetimeIndex and lowercase open, high, low, close and volume columns. Naive timestamps are interpreted in IST. Use consistent split and bonus adjustments. Verify the symbol, period, exchange calendar, source, completeness and observation times independently. Interval is a label for the input frequency, with no resampling. Accepted values are 1m, 5m, 15m, 30m, 1h, 1D, 1W and 1M. Request enough history before the visible window for moving averages and RSI. Fewer than 15 closes leave RSI unavailable. The last bar is a historical observation, never evidence of a live connection. Use fmt="pdf" for print. The cache key includes timestamps, displayed candles, calculated indicators and labels. Keep real charts inside reports/.
+
+
+## Automatic support and resistance
+
+Use engine.technical_analysis.technical(bars) for text-only requests and engine.candles.candles for a chart. Both calculate levels on the full ordered history before cropping. Use level_brief(close, support, resistance) for concise text. For each timeframe verify at least 21 consecutive completed bars with consistent high and low adjustments. The previous 20 bars define the levels. Compare the latest close against those boundaries. Never treat a wick crossing as a closing breakout. The horizontal overlays describe the latest range only. Omit unreliable levels and explain missing history. They do not establish future execution prices.
+
+## Developer setup
+
+These commands are optional. Codex can perform the setup for you. From the project root on Linux or macOS:
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python -m engine.demo
+python -m pytest -q
+```
+
+On Windows PowerShell use `py -m venv .venv` and `.\.venv\Scripts\Activate.ps1` for the first two steps. For Rust, use the following in the activated environment:
+
+```bash
+cargo test --manifest-path native/Cargo.toml --offline --locked
+python -m engine.build_native
+export ATLAS_RUST=1
+python -m pytest -q
+python -m engine.benchmark
+python -m engine.bench_cpu
+```
+
+On PowerShell replace the export line with `$env:ATLAS_RUST="1"`. Set the value to `0` to disable automatic acceleration. Only load a library compiled from trusted source. Rebuild after upgrades and restart long-running Python sessions.
