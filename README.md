@@ -1,6 +1,18 @@
 # ATLAS AI
 
-Open /workspace/ATLAS-AI as the working folder in a new Codex session. Trust only your own reviewed project. If Codex opens at /workspace instead, say “Read ATLAS-AI/AGENTS.md, work in ATLAS-AI and act as ATLAS.” Use the same persistent workspace for future sessions. Local CLI users can start with `codex -C /workspace/ATLAS-AI`. No server or separate AI key is involved.
+Indian equity and ETF research in Codex chat. ATLAS coordinates SENTINEL for risk and ORACLE for market research. Research only, with INR and IST defaults.
+
+## Start in three steps
+
+1. Download the [latest release](https://github.com/jasonDJ004/ATLAS-AI/releases/latest) and extract it into your own private folder. Review [security and privacy](SECURITY.md) before using real data.
+2. Open the extracted project root in Codex. Use a trusted workspace with Python 3.11 or newer and native subagent support. Each person needs their own copy and Codex access. No broker or additional model key is needed for the demo.
+3. Paste this request into a new Codex chat.
+
+> Read AGENTS.md and act as ATLAS. Check dependencies, set up an isolated Python environment if needed, and run the offline demo. Explain the two purchases and the cash option. Do not connect a broker or use personal data.
+
+The synthetic demo starts with ₹800 including ₹300 cash. A 30% decline costs ₹150 if cash stays uninvested, or ₹225 after either example purchase, excluding fees from the shock. These figures are a setup check, not a forecast.
+
+## Start your own portfolio
 
 Start with “Atlas, import my attached Zerodha holdings CSV and tell me what information is missing.” Alternatively give exchange, ticker, whole quantity, average INR cost and sector in chat. Give available cash, spending limit, horizon, objectives and risk tolerance separately. Never share authentication secrets. Verify the import totals before decisions. Use “Atlas, protect TATASILVER from selling” only if desired.
 

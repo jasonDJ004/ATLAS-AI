@@ -1,9 +1,8 @@
 import json, hashlib, math
 from datetime import datetime
 from zoneinfo import ZoneInfo
-from pathlib import Path
+from .storage import ROOT, checked, private_dir, write_private
 
-ROOT = Path(__file__).resolve().parents[1]
 IST = ZoneInfo("Asia/Kolkata")
 
 
@@ -12,7 +11,7 @@ def now():
 
 
 def read(path):
-    return json.loads((ROOT / path).read_text())
+    return json.loads(checked(ROOT / path, ROOT).read_text(encoding="utf-8"))
 
 
 settings = read("config/settings.json")
@@ -33,11 +32,12 @@ def fresh(timestamp, kind="quote"):
 
 def verified(q):
     return bool(
-        q
-        and q.get("source")
+        isinstance(q, dict)
+        and isinstance(q.get("source"), str)
+        and q["source"].strip()
         and q.get("verified") is True
         and fresh(q.get("timestamp"))
-        and isinstance(q.get("price"), (float, int))
+        and type(q.get("price")) in (float, int)
         and math.isfinite(q["price"])
         and q["price"] > 0
     )
@@ -49,15 +49,15 @@ def cached(kind, key, fetch):
         / "data/market_cache"
         / hashlib.sha256((kind + ":" + key).encode()).hexdigest()
     )
-    path.parent.mkdir(parents=True, exist_ok=True)
+    private_dir(path.parent)
     if path.exists():
         item = read(path)
-        if fresh(item["timestamp"], kind):
+        if item.get("source") and fresh(item.get("timestamp"), kind):
             return item
     item = fetch()
     if not item.get("source") or not fresh(item.get("timestamp"), kind):
         raise ValueError("Missing provenance or stale data")
-    path.write_text(json.dumps(item, allow_nan=False))
+    write_private(path, json.dumps(item, allow_nan=False))
     return item
 
 

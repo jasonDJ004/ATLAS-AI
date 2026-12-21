@@ -1,6 +1,8 @@
 from collections import defaultdict, deque
 from math import isfinite
 import pandas as pd
+import re
+from .storage import local_csv
 from .data_provider import ROOT
 
 
@@ -20,7 +22,7 @@ def shares(v):
 
 def holdings(source=ROOT / "data/portfolio.csv", exchange=None):
     df = (
-        pd.read_csv(source, dtype=str, keep_default_na=False)
+        pd.read_csv(local_csv(source), dtype=str, keep_default_na=False)
         if not isinstance(source, list)
         else pd.DataFrame(source)
     )
@@ -40,6 +42,8 @@ def holdings(source=ROOT / "data/portfolio.csv", exchange=None):
         ex = get("exchange") or exchange
         if ex and ":" not in s:
             s = ex.upper() + ":" + s
+        if not re.fullmatch(r"(?:(?:NSE|BSE):)?[A-Z0-9][A-Z0-9.&_-]{0,49}", s):
+            raise ValueError("Invalid exchange or symbol")
         total_qty = get("quantity", "qty.", "qty")
         if total_qty == "" and "quantity available" in r:
             if number(get("quantity discrepant") or 0):
@@ -60,6 +64,9 @@ def holdings(source=ROOT / "data/portfolio.csv", exchange=None):
             )
         )
         sector = get("sector") or "Unknown"
+        sector = str(sector).strip()
+        if not sector or sector[0] in "=+-@" or not sector.isprintable() or len(sector)>120:
+            raise ValueError("Invalid sector")
         old = out.get(s, dict(quantity=0, average=0, sector=sector))
         if old["sector"] != sector:
             raise ValueError("Resolve conflicting sectors")
@@ -107,7 +114,7 @@ def summary(book, quotes):
 def realized(source=ROOT / "data/transactions.csv"):
     lots = defaultdict(deque)
     pnl = 0
-    df = pd.read_csv(source)
+    df = pd.read_csv(local_csv(source))
     df["timestamp"] = pd.to_datetime(df.timestamp, utc=True)
     for r in df.sort_values("timestamp", kind="stable").itertuples():
         queue = lots[r.symbol]

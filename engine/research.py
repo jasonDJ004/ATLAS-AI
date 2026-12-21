@@ -6,25 +6,34 @@ from io import StringIO
 from math import isfinite
 from pathlib import Path
 from urllib.parse import urlparse
-from urllib.request import urlopen
+from urllib.request import HTTPRedirectHandler, build_opener
+from .storage import ROOT, checked, write_private
 from zoneinfo import ZoneInfo
 
 IST = ZoneInfo("Asia/Kolkata")
 
 
-def index_close(day, name="Nifty 50", cache=Path("data/market_cache"), refresh=False):
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        raise ValueError("Archive redirects are disabled")
+
+
+def index_close(day, name="Nifty 50", cache=ROOT / "data/market_cache", refresh=False):
     """Archived price index, NOT adjusted total-return or live quotes."""
     if day > datetime.now(IST).date():
         raise ValueError("Future date")
     filename = day.strftime("ind_close_all_%d%m%Y.csv")
     url = "https://archives.nseindia.com/content/indices/" + filename
-    path = Path(cache) / filename
+    path = checked(Path(cache) / filename)
     fetch = refresh or not path.exists()
     if fetch:
-        with urlopen(url, timeout=15) as response:
+        with build_opener(NoRedirect()).open(url, timeout=15) as response:
             if response.geturl() != url:
                 raise ValueError("Unexpected redirect")
-            raw = response.read(2_000_000).decode("utf-8-sig")
+            payload = response.read(2_000_001)
+            if len(payload) > 2_000_000:
+                raise ValueError("Oversized index file")
+            raw = payload.decode("utf-8-sig")
     else:
         raw = path.read_text(encoding="utf8")
     matches = [
@@ -40,7 +49,7 @@ def index_close(day, name="Nifty 50", cache=Path("data/market_cache"), refresh=F
         raise ValueError("Invalid closing price")
     if fetch:
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(raw, encoding="utf8")
+        write_private(path, raw)
     return dict(
         index=name,
         date=day.isoformat(),

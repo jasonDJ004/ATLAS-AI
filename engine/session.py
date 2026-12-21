@@ -1,14 +1,15 @@
 """Codex entry points. No network, model or order execution."""
 
 import json
+from .storage import ensure_private, private_dir
 from .data_provider import ROOT, read, verified, now
 from .portfolio import holdings, realized, summary
 from .what_if import scenario
 
 
 def initialize():
-    for directory in ["data/market_cache", "reports", "memory"]:
-        (ROOT / directory).mkdir(parents=True, exist_ok=True)
+    for directory in ["data", "data/market_cache", "reports", "memory"]:
+        private_dir(ROOT / directory)
     for file, default in {
         "config/watchlist.json": "[]",
         "memory/investment_profile.json": json.dumps(
@@ -25,10 +26,9 @@ def initialize():
         "data/transactions.csv": "timestamp,symbol,side,quantity,price,charges",
     }.items():
         path = ROOT / file
-        if not path.exists():
-            path.write_text(default + "\n")
+        ensure_private(path, default + "\n")
     for file in ["risk_history", "lessons", "decisions"]:
-        (ROOT / f"memory/{file}.jsonl").touch(exist_ok=True)
+        ensure_private(ROOT / f"memory/{file}.jsonl")
 
 
 def snapshot(quotes, book=None, profile=None, **kwargs):

@@ -1,11 +1,13 @@
 import json
+from io import BytesIO
+from .storage import checked, ensure_private, private_dir, write_private
 from .data_provider import ROOT, now, read
 
 
 def save(markdown, values=None):
     path = ROOT / "reports" / now().strftime("atlas-%Y%m%d-%H%M%S-%f")
-    path.parent.mkdir(exist_ok=True)
-    path.with_suffix(".md").write_text(markdown)
+    private_dir(path.parent)
+    write_private(path.with_suffix(".md"), markdown)
     if values:
         import matplotlib
 
@@ -17,7 +19,9 @@ def save(markdown, values=None):
         )
         ax.barh(list(values), list(values.values()), color="#116a74")
         ax.set_xlabel("Market value (INR)")
-        fig.savefig(path.with_suffix(".png"))
+        buf = BytesIO()
+        fig.savefig(buf, format="png")
+        write_private(path.with_suffix(".png"), buf.getvalue())
         plt.close(fig)
     return path.with_suffix(".md")
 
@@ -39,7 +43,7 @@ def log(kind, **fields):
         <= fields.keys()
     ):
         raise ValueError("Incomplete decision")
-    with (ROOT / "memory" / (kind + ".jsonl")).open("a") as f:
+    with ensure_private(ROOT / "memory" / (kind + ".jsonl")).open("a", encoding="utf-8") as f:
         f.write(
             json.dumps(dict(fields, timestamp=now().isoformat()), allow_nan=False)
             + "\n"
@@ -50,7 +54,7 @@ def protect(symbol):
     path = ROOT / "memory/investment_profile.json"
     profile = read(path)
     profile["protected"] = sorted(set(profile["protected"] + [symbol.upper()]))
-    path.write_text(json.dumps(profile, indent=2))
+    write_private(path, json.dumps(profile, indent=2))
 
 
 def review(prices, records=None, benchmark="NIFTY"):
@@ -60,7 +64,7 @@ def review(prices, records=None, benchmark="NIFTY"):
     if records is None:
         records = [
             json.loads(x)
-            for x in (ROOT / "memory/decisions.jsonl").read_text().splitlines()
+            for x in checked(ROOT / "memory/decisions.jsonl").read_text(encoding="utf-8").splitlines()
         ]
     rows = []
     pending = []
