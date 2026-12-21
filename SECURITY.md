@@ -15,3 +15,7 @@ ATLAS is for research. It has no order execution code. The Python broker adapter
 ## Reporting problems
 
 Use GitHub private vulnerability reporting if enabled. Otherwise request a private contact from the maintainer without posting sensitive details. Share a minimal synthetic reproduction. Revoke any exposed credentials immediately.
+
+## Optional native code
+
+Rust runs inside the Python process with the same permissions. Enable acceleration only in a private trusted checkout. Review the build helper and crate before compiling. The build uses Cargo offline with a locked dependency-free manifest. Keep native/target out of version control and rebuild locally after updates. Leave ATLAS_RUST unset to use the default Python path. The explicit benchmark and explicit Rust mode load the native library directly.

@@ -1,37 +1,116 @@
 # ATLAS AI
 
-Indian equity and ETF research in Codex chat. ATLAS coordinates SENTINEL for risk and ORACLE for market research. Research only, with INR and IST defaults.
+Research Indian stocks and ETFs in Codex chat. Ask about portfolio risk, compare purchases, or test a market crash. ATLAS reports in rupees and Indian Standard Time. It cannot place orders.
 
-## Start in three steps
+**[Download the latest version](https://github.com/jasonDJ004/ATLAS-AI/releases/latest)** · [Privacy](SECURITY.md) · [Risk models](RISK.md) · [Data sources](RESEARCH.md) · [Technical guide](RUNBOOK.md)
 
-1. Download the [latest release](https://github.com/jasonDJ004/ATLAS-AI/releases/latest) and extract it into your own private folder. Review [security and privacy](SECURITY.md) before using real data.
-2. Open the extracted project root in Codex. Use a trusted workspace with Python 3.11 or newer and native subagent support. Each person needs their own copy and Codex access. No broker or additional model key is needed for the demo.
-3. Paste this request into a new Codex chat.
+## Try it in five minutes
 
-> Read AGENTS.md and act as ATLAS. Check dependencies, set up an isolated Python environment if needed, and run the offline demo. Explain the two purchases and the cash option. Do not connect a broker or use personal data.
+1. Download **Source code (zip)** from the release page. Extract it into a private folder. Each user needs a separate copy.
+2. Open the folder containing `AGENTS.md` in Codex. Choose a local workspace to run calculations on your computer. A cloud workspace runs them on the cloud machine.
+3. Review the project before trusting it. Use Python 3.11 or newer and a Codex client with native subagents. Paste this message into chat.
 
-The synthetic demo starts with ₹800 including ₹300 cash. A 30% decline costs ₹150 if cash stays uninvested, or ₹225 after either example purchase, excluding fees from the shock. These figures are a setup check, not a forecast.
+> Read AGENTS.md and act as ATLAS. Check Python, create a private virtual environment if needed, install requirements.txt and run the offline demo. Explain the three choices without using my personal data or connecting to a broker.
 
-## Start your own portfolio
+The fictional portfolio starts at ₹800, including ₹300 cash. A 30% fall costs ₹150 if the money stays in cash. Investing another ₹250 increases the crash loss to ₹225 before fees. If you see those numbers, the example worked.
 
-Start with “Atlas, import my attached Zerodha holdings CSV and tell me what information is missing.” Alternatively give exchange, ticker, whole quantity, average INR cost and sector in chat. Give available cash, spending limit, horizon, objectives and risk tolerance separately. Never share authentication secrets. Verify the import totals before decisions. Use “Atlas, protect TATASILVER from selling” only if desired.
+The demo and financial calculations can run offline after setup. Codex chat needs Codex access. Current prices, news and filings need authorized sources. No separate LLM key, web server or paid market feed is included.
 
-Ask for a quick scan, today's briefing, three undervalued stocks, weekly FII or promoter disclosures, NMDC research, a MOTHERSON exit review, ₹200 ideas, hidden risks, P&L excluding a ticker, NIFTY comparison, a 30% crash, a five-share purchase, a sale of all except a named holding, deep research, one million paths or a review of past calls. Codex interprets plain English under AGENTS.md. No background jobs run.
+## How the three agents work
 
-## Internal runbook for ATLAS
+```mermaid
+flowchart TD
+    U[Your question in Codex] --> A[ATLAS checks your profile and data]
+    A --> S[SENTINEL checks risk]
+    A --> O[ORACLE checks market evidence]
+    S --> D[ATLAS compares both findings]
+    O --> D
+    D --> W[Python and optional Rust calculations]
+    W --> R[One report in chat]
+```
 
-Use Python 3.11+ from project root. Check imports and install requirements into a private environment when needed. Run `python -m pytest -q` for synthetic validation. Use engine.session.initialize() before reading local files. It creates only missing templates. The two [official Codex agent files](https://developers.openai.com/codex/subagents/) supply specialist roles. A host without selectable custom roles uses native parallel tasks with those instructions. No Python agent orchestration.
+| Agent | What it does |
+| --- | --- |
+| **ATLAS** | Leads the conversation, checks holdings, cash and goals, delegates research, compares options and explains the decision. |
+| **SENTINEL** | Checks concentration, financial distress, liquidity, volatility, and potential losses in a crash. Challenges the investment case. |
+| **ORACLE** | Checks dated disclosures, news, results, valuation, institutional activity and price trends. Explains what changed and links sources. |
 
-1. Read memory/investment_profile.json and config/watchlist.json. Write explicit user updates only. Use engine.reporting.protect(symbol) for protection. Preserve prior decisions and warnings. Check that session files still exist when switching computers. Git ignores private state, so a clone alone does not transfer it. Keep sensitive exports in data/ only. Ignore rules do not encrypt files or protect already tracked files.
-2. Use engine.portfolio.holdings(path_or_list, exchange=...) to normalize. Accept canonical symbol,quantity,average,sector, Kite Instrument/Qty./Avg. cost and Console Symbol/Quantity Available/Average Price. For Console available quantities add separate margin and loan pledges and separately identified T1. Reconcile against broker totals, resolve ambiguous layouts, repeated exports and missing costs first. Duplicate lots combine by quantity. Write confirmed holdings to data/portfolio.csv using a DataFrame from the dictionary with index_label="symbol". Use NSE: or BSE: prefixes consistently. Never count the same ISIN twice across venues. Check trading restrictions on pledged and unsettled shares. The engine models long delivery positions only. Report derivatives and intraday exposures separately.
-3. Use data/transactions.csv for a complete chronological ledger with ISO offset timestamps, BUY or SELL and total charges. SPLIT and BONUS rows use quantity as new shares per old share, e.g. 2 for a 1-for-1 bonus, zero price and charges. Apply portfolio.adjust(row,factor) only to unadjusted holdings. Reconcile fractional entitlements manually. FIFO P&L is pre-income-tax research accounting. Confirm missing history separately.
-4. Discover authorized tools at runtime. No Kite session is bundled. Read through native tools directly or bind verified read callbacks to data_provider.broker. Never bind mutations. Use data_provider.cached(kind,key,fetch) for time-limited JSON observations with source and timezone-aware timestamp, keyed by instrument, venue, interval and date range. Set verified true only after checking origin, price, symbol and time. Archive reader, event schema and analyst inputs are in [RESEARCH.md](RESEARCH.md). No automated live news or individual equity feed is bundled. Use permitted research tools or user exports. Missing sources limit coverage.
-5. Run engine.session.snapshot(quotes,prices=frame,ratings=ratings) with quotes keyed by symbol containing numeric price, timestamp, source and verified. Omit optional inputs when unavailable. Historical frames use aligned adjusted daily closes on sorted trading dates with NIFTY reserved. Check coverage, adjustment conventions and last trading session independently. A short history cannot support confident projections. Use [RISK.md](RISK.md) for units, limits and models. Summary weights exclude cash, scenario weights include cash. For exclusions filter the book first. Never infer historical performance from current weights.
-6. Use engine.what_if.scenario(book,marks,cash,orders,prices=frame) for signed share deltas. For sell-all-except, exclude protected holdings and named exceptions. Use compare(book,marks,cash,target,alternative,budget,quantity=None,contribution=0,prices=frame,months=12,n=10000,seed=42). Marks are numeric prices. Include both candidates in the same frame, choose an investable ETF for an index alternative, and pass sectors and ratings by symbol. Use one all-in budget, retaining unused cash. Compare to C including contributions. Report fee-adjusted NAV, cash, sector and stock weights, HHI, annual volatility, tail losses, risk coverage, crash and simulation deltas. HHI measures stock weights squared including cash in NAV, so show cash separately. With unavailable history omit prices and disclose missing risk metrics. An infeasible quantity requires a smaller explicit alternative. Protected positions are blocked by default.
-7. Settings fees are illustrative proportional delivery equity rates plus flat INR DP per sold symbol, inclusive of DP tax. Verify current [Zerodha charges](https://zerodha.com/charges/) and instrument-specific exemptions before use. Supply rates={symbol: full_fee_dictionary} for ETFs or different venues. Slippage, tax rounding, capital gains taxes and account-specific charges require separate assessment.
-8. For opportunity inputs use documented relative grades 0/25/50/75/100 from very weak to very strong against dated sector peers and portfolio objectives, with valuation higher for cheaper comparable quality. Record each grade's evidence. Unknown is None. Use data_provider.opportunity(components,quote,complete=...,critical=...). Complete requires fresh relevant evidence, preferences, both reviews and feasible scenarios. Missing grades block an actionable interpretation. See settings for weights and the function for thresholds. Scores are heuristics. Even a strong candidate requires independent judgment.
-9. Use reporting.log("decisions", symbol=..., action=..., reference_price=..., rationale=..., risks=..., review_date=..., assumptions=..., ...) with ISO IST review date YYYY-MM-DD, quote timestamp, sources, horizon, invalidation, confidence and benchmark. Record warnings under risk_history and mistakes under lessons. Use reporting.review(frame) on complete aligned adjusted closes through maturity. It compares the first close strictly after the call to the last close through the review date. Check exchange sessions and missing or delisted names for selection bias. BUY/ACCUMULATE succeed on benchmark outperformance, SELL/REDUCE/AVOID on underperformance, ties fail. Average returns are raw stock and excess returns, adverse movement is direction adjusted. Evaluate non-directional calls separately against stated thesis. Inspect repeated errors by thesis and original evidence. Avoid changing weights from limited results. Render chat sections first and use reporting.save(markdown,values) for local Markdown and optional INR bar chart.
+ATLAS sends focused research questions to both specialists in parallel. They return short findings and never hire more agents. ATLAS explains disagreements. A critical risk can block a purchase. Missing critical evidence produces **WAIT FOR DATA**. Simple definitions and arithmetic stay in the main chat.
 
-## Verification
+For example, ask **“Atlas, what if I buy five NMDC shares?”** ATLAS checks the price timestamp and whether you can afford whole shares plus charges. It compares the purchase with a suitable holding or ETF and keeping the money in cash. All three choices use the same budget and simulated market moves. Your holdings stay unchanged.
 
-Synthetic comparison in tests/test_system.py uses three fictional series and an index. Its fixture(n=1000000) runs all choices with the same seed. No fixtures are loaded into personal files. Tested with Python 3.12 and Codex CLI 0.172.0-alpha.2. Native specialist tasks were exercised. Automatic discovery of the TOML roles in a fresh interactive client remains client-dependent.
+## Use your own portfolio
+
+1. **Import.** Attach a redacted Zerodha holdings CSV up to 10 MB. Ask “Atlas, preview my CSV, flag duplicates and show the totals before saving.” You can also provide symbol, quantity, average cost and sector in chat.
+2. **Confirm.** Check symbols, exchange, quantities and costs against your broker. Provide available cash separately from your spending limit. Add your horizon, objectives and risk tolerance. Include a complete transaction ledger for realized gains.
+3. **Set limits.** Say “Atlas, protect TATASILVER from selling” only if that matches your preference.
+4. **Analyze.** Ask “Atlas, analyze my portfolio and list the prices and sources you could verify.” Continue in the same private workspace on your next visit.
+
+Never send passwords, PINs, OTPs or access tokens. Personal files are plaintext. Use encrypted storage. Keep data, reports, watchlists and memory out of Git. Share the clean release ZIP only. Read [SECURITY.md](SECURITY.md) before importing.
+
+## Choose how much work to run
+
+| Request | What to expect |
+| --- | --- |
+| “Atlas, quick scan.” | Key quotes, important developments, major risks and a short conclusion. |
+| “Atlas, analyze my portfolio.” | Standard research with both specialists and 10,000 simulation paths when relevant. |
+| “Atlas, deep research on this holding.” | Statements, peers, stress tests and 100,000 paths when useful. Ask explicitly for up to one million. |
+| “Atlas, simulate a 30% crash.” | Estimated loss in rupees and as a percentage, with cash shown separately. |
+| “Atlas, review past calls.” | Matured recommendations compared with later prices and a benchmark, where history exists. |
+
+## Real-time updates and data limits
+
+The local quote monitor updates portfolio value and unrealized P&L when an authorized source supplies a new price. It ignores older or duplicate ticks and checks the oldest quote before showing a total. An incomplete or expired snapshot returns **WAIT FOR DATA**. A valuation alone cannot authorize a trade.
+
+Ask “Atlas, check available quote sources and refresh my portfolio once.” ATLAS first inspects connected read-only tools. Kite capabilities vary by session. The package includes an NSE historical index reader and a local stream processor. It does not include a live exchange subscription, automatic WebSocket connection, or background monitoring service. CSV snapshots stay at their observation time. See [integration instructions](RUNBOOK.md#fast-local-processing).
+
+## Optional Rust acceleration
+
+Python works by itself. For large simulations, install stable Rust with Cargo 1.83 or newer from [rustup.rs](https://rustup.rs). Ask Codex in a trusted project folder:
+
+> Build the optional Rust accelerator locally with python -m engine.build_native. Run the native tests and benchmark. Use ATLAS_RUST=1 for this session and report the backend that actually ran.
+
+The Rust crate has no third-party dependencies. It computes percentiles, expected shortfall and gain/loss probabilities. Python still handles historical data, random draws and covariance. This speeds up local math. It does not change model reasoning speed, market data latency or prediction quality.
+
+### Measured example
+
+Synthetic benchmark on one Linux x86-64 workspace with Python 3.12, NumPy 2.3.5, one OpenBLAS thread and the Rust release build. Median of five timed runs after warm-up, three assets, 504 price observations and one million paths.
+
+| Work | Python | Rust enabled | Speedup |
+| --- | ---: | ---: | ---: |
+| Terminal statistics | 47.70 ms | 9.73 ms | 4.90× |
+| Complete simulation | 102.12 ms | 56.23 ms | 1.82× |
+
+The Python quote monitor processed about 125,000 synthetic updates per second across 50 holdings in one local run. This excludes network and chat latency. Results vary by hardware. Run the benchmark on your own machine before planning workloads.
+
+## Developer setup
+
+These commands are optional. Codex can perform the setup for you. From the project root on Linux or macOS:
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python -m engine.demo
+python -m pytest -q
+```
+
+On Windows PowerShell use `py -m venv .venv` and `.\.venv\Scripts\Activate.ps1` for the first two steps. For Rust, use the following in the activated environment:
+
+```bash
+cargo test --manifest-path native/Cargo.toml --offline --locked
+python -m engine.build_native
+export ATLAS_RUST=1
+python -m pytest -q
+python -m engine.benchmark
+```
+
+On PowerShell replace the export line with `$env:ATLAS_RUST="1"`. Set the value to `0` to disable automatic acceleration. Only load a library compiled from trusted source. Rebuild after upgrades and restart long-running Python sessions.
+
+## Troubleshooting
+
+- **No Rust compiler.** Use Python. Automatic mode falls back to Python when the library is unavailable. Explicit Rust mode reports a build error.
+- **No specialists.** Open the project root and check native subagent support. ATLAS can use named native tasks if TOML role selection is unavailable. It must disclose unavailable reviews.
+- **Missing or stale prices.** Check source, exchange and timestamp. The default quote freshness limit is 15 minutes. Historical prices can support a clearly dated scenario.
+- **Empty profile after a new download.** Private state stays in the original workspace. Keep a separate protected backup and restore only your own verified files.
+- **No expected return guarantee.** Historical simulations depend on assumptions. Verify expenses, taxes and individual suitability independently.

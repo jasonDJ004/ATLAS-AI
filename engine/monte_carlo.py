@@ -1,10 +1,13 @@
 """Batched correlated terminal values under a stationary Gaussian log-return model."""
 
 import numpy as np
+from .native_stats import accelerated
 from .risk_analysis import validate, history, tail, period, YEAR
 
 
-def simulate(values, prices, cash=0, months=12, n=10000, seed=42, entry_fees=0):
+def simulate(
+    values, prices, cash=0, months=12, n=10000, seed=42, entry_fees=0, backend="auto"
+):
     initial = validate(values, cash) + validate({}, entry_fees)
     if (
         months not in (1, 3, 6, 12, 36, 60)
@@ -29,16 +32,27 @@ def simulate(values, prices, cash=0, months=12, n=10000, seed=42, entry_fees=0):
             dest = terminal[start : start + batch]
             shocks = rng.standard_normal((len(dest), len(amounts))) @ root.T
             dest[:] = np.exp(shocks + mean) @ amounts + cash
-    quantiles = {f"p{x}": float(np.percentile(terminal, x)) for x in (5, 25, 75, 95)}
+    stats = accelerated(terminal, initial, backend)
     return dict(
         **period(p),
-        **quantiles,
+        backend="rust" if stats is not None else "python",
         n=n,
         initial=initial,
         months=months,
         seed=seed,
         model="Buy and hold, iid Gaussian daily log returns with historical drift and covariance. Cash earns zero. Regime changes and fat tails omitted.",
-        median=float(np.median(terminal)),
+        **(stats if stats is not None else python_stats(terminal, initial)),
+    )
+
+
+def python_stats(terminal, initial):
+    p5, p25, median, p75, p95 = np.percentile(terminal, [5, 25, 50, 75, 95]).tolist()
+    return dict(
+        p5=p5,
+        p25=p25,
+        median=median,
+        p75=p75,
+        p95=p95,
         mean=float(terminal.mean()),
         probability_loss=float(np.mean(terminal < initial)),
         probability_gain10=(
