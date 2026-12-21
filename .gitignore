@@ -33,3 +33,4 @@ private/
 /native/target/
 !docs/stress-demo.png
 !docs/sector-demo.png
+!docs/candles-demo.png

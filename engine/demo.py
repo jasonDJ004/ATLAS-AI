@@ -80,3 +80,32 @@ def peer_demo():
         ],
         synthetic=True,
     )
+
+
+def candle_demo(fmt="png"):
+    """Seeded fictional OHLCV, independent of all personal state."""
+    import numpy as np
+    import pandas as pd
+    from .candles import candles
+
+    rng = np.random.default_rng(37)
+    dates = pd.bdate_range("2025-01-01", periods=310)
+    close = 125 * np.exp(np.cumsum(rng.normal(0.001, 0.016, len(dates))))
+    opening = np.r_[125, close[:-1]] * rng.uniform(0.993, 1.007, len(dates))
+    df = pd.DataFrame(
+        dict(
+            open=opening,
+            close=close,
+            high=np.maximum(opening, close) * rng.uniform(1.001, 1.014, len(dates)),
+            low=np.minimum(opening, close) * rng.uniform(0.986, 0.999, len(dates)),
+            volume=rng.integers(100000, 1500000, len(dates)),
+        ),
+        index=dates,
+    )
+    return candles(
+        "NSE:DEMO",
+        df,
+        source="ATLAS   /   Fictional OHLCV example",
+        synthetic=True,
+        fmt=fmt,
+    )

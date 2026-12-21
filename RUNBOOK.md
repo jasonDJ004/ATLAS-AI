@@ -65,3 +65,15 @@ chart = peers(result)
 3. Use engine.peers.annual_row(symbol, records, price, **metadata) with engine.fundamentals inputs or supply matching metric keys directly. Rates are fractions. Align earnings periods, corporate actions, multiples and currency. For trailing metrics label the full interval. Do not compare historical FY multiples against trailing multiples. Use negative or missing P/E as unavailable.
 4. Run engine.peers.compare_sector(target, universe). Report excluded names with reasons. Each metric needs two usable peers for an unweighted median. The target is excluded. The premium equals target multiple divided by peer median minus one. A negative value indicates a discount. Use stats for valid counts and markdown(result) for the compact table. Never override freshness, suitability or risk checks.
 5. Use engine.visuals.peers(result) for PNG or pass fmt="pdf". The three axes use P/E, ROE and D/E for ordinary companies, or P/B, ROE and GNPA for lenders. If the axes lack data or there are more than five peers, use the table and disclose limitations.
+
+## Local candlesticks
+
+Use the following from the project root with an authorized data frame. The source is a short display label. Cite the full URL separately in chat.
+
+```python
+from engine.candles import candles
+view = candles(symbol, bars, source=source_label, interval="1D", count=90, fmt="png")
+print(view["brief"], view["chart"])
+```
+
+Supply ascending, unique completed bar timestamps in a pandas DatetimeIndex and lowercase open, high, low, close and volume columns. Naive timestamps are interpreted in IST. Use consistent split and bonus adjustments. Verify the symbol, period, exchange calendar, source, completeness and observation times independently. Interval is a label for the input frequency, with no resampling. Accepted values are 1m, 5m, 15m, 30m, 1h, 1D, 1W and 1M. Request enough history before the visible window for moving averages and RSI. Fewer than 15 closes leave RSI unavailable. The last bar is a historical observation, never evidence of a live connection. Use fmt="pdf" for print. The cache key includes timestamps, displayed candles, calculated indicators and labels. Keep real charts inside reports/.

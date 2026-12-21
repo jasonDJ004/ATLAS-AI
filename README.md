@@ -16,6 +16,21 @@ The fictional portfolio starts at ₹800, including ₹300 cash. A 30% fall cost
 
 The demo and financial calculations can run offline after setup. Codex chat needs Codex access. Current prices, news and filings need authorized sources. No separate LLM key, web server or paid market feed is included.
 
+## Read a TradingView-style candlestick chart
+
+> Atlas, show NMDC’s last 60 daily candles with volume, moving averages and RSI. Give me a two-sentence summary.
+
+![Synthetic ATLAS candlestick chart with volume and RSI](docs/candles-demo.png)
+
+Each candle shows the open, high, low and close of one completed bar. Teal means the close was at or above the open. Red means it was below. The header change compares the last two closes. The dotted line marks the latest close in the data.
+
+- **Trend** — gold, blue and pink lines show the 20, 50 and 200-bar simple moving averages. Each appears only with enough history.
+- **Activity** — the middle panel displays trading volume. The lower panel shows Wilder RSI over 14 bars with guides at 30 and 70. Neither threshold is a trade instruction.
+- **Timeframes** — ask for 1, 5, 15 or 30 minutes, hourly, daily, weekly or monthly bars. Supply matching OHLCV history or connect an authorized data source. A single quote cannot produce candles.
+- **Export** — ask for a PNG or PDF, or change the visible window between 2 and 300 bars. To try it offline, say “Atlas, show the synthetic candlestick demo.”
+
+ATLAS draws static charts locally with Matplotlib. This independent implementation uses no TradingView account, embedded widget or live feed. The 3D views remain available for valuations, stress tests and peer comparisons.
+
 ## Ask for a short answer and a 3D graph
 
 > Atlas, show the offline demo as a 3D risk graph and explain it in two sentences.

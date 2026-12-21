@@ -14,6 +14,23 @@ def _wilder(series, n=14):
     return seed
 
 
+def rsi_series(close, n=14):
+    """Wilder RSI with an arithmetic seed and no partial-window values."""
+    delta = close.diff()
+    if len(close) <= n:
+        return pd.Series(np.nan, index=close.index)
+
+    def smooth(values):
+        tail = values.iloc[n:].copy()
+        tail.iloc[0] = values.iloc[1 : n + 1].mean()
+        return tail.ewm(alpha=1 / n, adjust=False).mean()
+
+    up = smooth(delta.clip(lower=0))
+    down = smooth((-delta).clip(lower=0))
+    total = up + down
+    return (100 * up / total).mask(total == 0, 50).reindex(close.index)
+
+
 def technical(bars, nifty=None):
     """Calculate latest metrics, using only complete windows."""
     if bars.empty or not bars.index.is_unique or not bars.index.is_monotonic_increasing:
@@ -31,10 +48,7 @@ def technical(bars, nifty=None):
         if pd.isna(c)
         else ("up" if p > a > b > c else "down" if p < a < b < c else "mixed")
     )
-    change = close.diff()
-    gain = _wilder(change.clip(lower=0))
-    loss = _wilder((-change).clip(lower=0))
-    out["rsi14"] = 100 * gain / (gain + loss) if gain + loss else 50.0
+    out["rsi14"] = rsi_series(close).iloc[-1]
 
     def ema(s, n):
         return s.ewm(span=n, min_periods=n, adjust=False).mean()
