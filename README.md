@@ -2,17 +2,27 @@
 
 ## Description
 
-ATLAS AI is a research-only Codex agent for Indian stocks and ETFs. It combines dated market evidence, technical charts, sector comparisons and portfolio simulations in one answer. It supports NSE and BSE securities, reports in INR and IST, and uses an optional local Rust accelerator for large simulations.
+ATLAS AI is a research-only workspace agent for Codex, Claude Code and Google Antigravity for Indian stocks and ETFs. It combines dated market evidence, technical charts, sector comparisons and portfolio simulations in one answer. It supports NSE and BSE securities, reports in INR and IST, and uses an optional local Rust accelerator for large simulations.
 
 [Download the latest release](https://github.com/jasonDJ004/ATLAS-AI/releases/latest) · [Setup and optional Rust](RUNBOOK.md#developer-setup) · [Privacy](SECURITY.md)
 
 ## Get started
 
 1. Download **Source code (zip)** and extract it into a private folder.
-2. Open the folder containing `AGENTS.md` in Codex. Use Python 3.11+ and a Codex client with native subagents.
+2. Open the folder containing `AGENTS.md` in your preferred client. Use Python 3.11+.
 3. Paste this request into chat.
 
 > Read AGENTS.md, set up a virtual environment with requirements.txt and show the offline candlestick demo.
+
+## Choose a client
+
+| Client | How to start | Specialist reviews |
+| --- | --- | --- |
+| Codex | Open the repository root and start a chat | Native agents in `.codex/agents/` |
+| Claude Code | Start `claude` from the repository root. `CLAUDE.md` imports the shared instructions | Native project subagents in `.claude/agents/` |
+| Google Antigravity | Open the repository as a workspace. The rule in `.agents/rules/atlas.md` directs the assistant to the shared instructions | Native delegation when available. Otherwise ATLAS runs the two reviews in the main conversation and discloses the fallback |
+
+All three use the same Python engine, optional Rust acceleration and local reports. Data and broker tools depend on the client and its permissions. [Claude Code subagents](https://code.claude.com/docs/en/sub-agents) · [Antigravity rules](https://antigravity.google/docs/rules-workflows)
 
 ## How the agents work
 
