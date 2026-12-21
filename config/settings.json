@@ -1,0 +1,6 @@
+{
+ "mode":"STANDARD","execution":"RESEARCH_ONLY","currency":"INR","timezone":"Asia/Kolkata",
+ "ttl_minutes":{"quote":15,"news":60,"history":1440,"filings":1440,"flows":720},
+ "opportunity":{"fundamental":30,"valuation":20,"growth":15,"technical":10,"intelligence":10,"suitability":15},
+ "fees":{"brokerage":0,"stt":0.001,"exchange":0.00003,"sebi":0.000001,"stamp":0.00015,"gst":0.18,"dp":15.34}
+}

@@ -1,0 +1,14 @@
+data/
+memory/
+reports/
+config/watchlist.json
+.env*
+*token*
+*secret*
+*.pem
+*.csv
+*.xlsx
+*.log
+__pycache__/
+.pytest_cache/
+.venv/

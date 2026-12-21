@@ -1,0 +1,122 @@
+import json
+from .data_provider import ROOT, now, read
+
+
+def save(markdown, values=None):
+    path = ROOT / "reports" / now().strftime("atlas-%Y%m%d-%H%M%S-%f")
+    path.parent.mkdir(exist_ok=True)
+    path.with_suffix(".md").write_text(markdown)
+    if values:
+        import matplotlib
+
+        matplotlib.use("Agg")
+        import matplotlib.pyplot as plt
+
+        fig, ax = plt.subplots(
+            figsize=(9, max(3, len(values) * 0.4)), layout="constrained"
+        )
+        ax.barh(list(values), list(values.values()), color="#116a74")
+        ax.set_xlabel("Market value (INR)")
+        fig.savefig(path.with_suffix(".png"))
+        plt.close(fig)
+    return path.with_suffix(".md")
+
+
+def log(kind, **fields):
+    if kind not in {"decisions", "risk_history", "lessons"}:
+        raise ValueError(kind)
+    if (
+        kind == "decisions"
+        and not {
+            "symbol",
+            "action",
+            "reference_price",
+            "rationale",
+            "risks",
+            "review_date",
+            "assumptions",
+        }
+        <= fields.keys()
+    ):
+        raise ValueError("Incomplete decision")
+    with (ROOT / "memory" / (kind + ".jsonl")).open("a") as f:
+        f.write(
+            json.dumps(dict(fields, timestamp=now().isoformat()), allow_nan=False)
+            + "\n"
+        )
+
+
+def protect(symbol):
+    path = ROOT / "memory/investment_profile.json"
+    profile = read(path)
+    profile["protected"] = sorted(set(profile["protected"] + [symbol.upper()]))
+    path.write_text(json.dumps(profile, indent=2))
+
+
+def review(prices, records=None, benchmark="NIFTY"):
+    """Adjusted closes indexed by IST trading date. First close strictly after call."""
+    import pandas as pd
+
+    if records is None:
+        records = [
+            json.loads(x)
+            for x in (ROOT / "memory/decisions.jsonl").read_text().splitlines()
+        ]
+    rows = []
+    pending = []
+    if not prices.index.is_unique or not prices.index.is_monotonic_increasing:
+        raise ValueError("Unsorted dates")
+    for r in records:
+        s = r["symbol"]
+        deadline = pd.Timestamp(r["review_date"]).date()
+        direction = {
+            "BUY": 1,
+            "ACCUMULATE": 1,
+            "SELL": -1,
+            "REDUCE": -1,
+            "AVOID": -1,
+        }.get(r["action"])
+        if not direction:
+            continue
+        if (
+            deadline >= now().date()
+            or s not in prices
+            or benchmark not in prices
+            or prices.empty
+            or prices.index[-1].date() < deadline
+        ):
+            pending.append(r)
+            continue
+        start = pd.Timestamp(r["timestamp"]).tz_convert("Asia/Kolkata").date()
+        frame = prices.loc[
+            (prices.index.date > start) & (prices.index.date <= deadline),
+            [s, benchmark],
+        ]
+        if len(frame) < 2 or frame.isna().any().any() or (frame <= 0).any().any():
+            pending.append(r)
+            continue
+        path = frame / frame.iloc[0] - 1
+        ret, b = path.iloc[-1]
+        rows.append(
+            dict(
+                symbol=s,
+                action=r["action"],
+                start=str(frame.index[0]),
+                end=str(frame.index[-1]),
+                return_stock=ret,
+                relative=ret - b,
+                success=bool(direction * (ret - b) > 0),
+                adverse=min(0, (direction * path[s]).min()),
+                thesis=r.get("rationale"),
+            )
+        )
+    return dict(
+        rows=rows,
+        pending=len(pending),
+        successful=sum(x["success"] for x in rows),
+        unsuccessful=sum(not x["success"] for x in rows),
+        **{
+            k: sum(x[k] for x in rows) / len(rows) if rows else None
+            for k in ("return_stock", "relative")
+        }
+    )
