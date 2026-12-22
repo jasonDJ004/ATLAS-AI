@@ -5,6 +5,8 @@ import csv
 import json
 import math
 import re
+import sqlite3
+from . import market_data
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -128,7 +130,17 @@ async def chart_data(
                 elif broker and entry.get("instrument_token"):
                     points = await _candles(history, broker, entry)
                     source = "Broker daily candles"
+                elif config.get("database") and s.startswith("NSE:"):
+                    rows = await asyncio.to_thread(
+                        market_data.history, config["database"], s
+                    )
+                    points = [(r["date"], r["close"]) for r in rows]
+                    if points:
+                        source = "NSE EQ database · unadjusted, possible gaps"
+                        if any("githubusercontent.com" in r["source"] for r in rows):
+                            source += " · includes community archive"
             except (
+                sqlite3.Error,
                 OSError,
                 ValueError,
                 KeyError,
@@ -141,7 +153,11 @@ async def chart_data(
             if not points:
                 warnings.append(f"{s} has no historical prices")
         mark = marks.get(s)
-        currency = entry.get("currency") or (mark or {}).get("currency")
+        currency = entry.get("currency") or (
+            "INR"
+            if source and source.startswith("NSE EQ database")
+            else (mark or {}).get("currency")
+        )
         if mark and currency != mark["currency"]:
             warnings.append(f"{s} currency mismatch")
             mark = None

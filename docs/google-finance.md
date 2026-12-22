@@ -43,3 +43,5 @@ For public reads use the field `sheets_key` instead of service_account_file and 
 - Both tools accept 1–25 uppercase exchange-qualified symbols. Use Google's exchange codes. [Coverage](https://www.google.com/googlefinance/disclaimer/) varies and many international exchanges are unsupported. A missing price or currency puts the ticker in missing. Check unsupported symbols and spreadsheet errors directly.
 - Prices are in the reported currency. change_pct is the percentage move from the previous close. timestamp uses the spreadsheet's time zone for the trade time. Unknown time or delay stays null. retrieved records the API read time in UTC.
 - Google quotes may be delayed by 20 minutes or stale after hours. The sheet owner can modify cells. ATLAS always returns verified=false. Never use the results as execution prices. No historical data export, streaming feed, currency conversion or expansion of the existing NSE/BSE screener is implied.
+
+To create a private watchlist directly from ATLAS using your own Google Desktop OAuth client, follow the [sign-in helper guide](market-data.md#optional-google-finance-sign-in).

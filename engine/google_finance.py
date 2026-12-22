@@ -20,6 +20,20 @@ class FinanceError(Exception):
 
 
 def _headers(config, write):
+    if config.get("user_file") and not write:
+        import json
+        from google.oauth2.credentials import Credentials
+        from google.auth.transport.requests import Request
+        from .storage import checked, write_private
+
+        file = checked(config["user_file"])
+        saved = json.loads(file.read_text(encoding="utf8"))
+        credentials = Credentials.from_authorized_user_info(saved["credentials"])
+        if not credentials.valid:
+            credentials.refresh(Request())
+            saved["credentials"] = json.loads(credentials.to_json())
+            write_private(file, json.dumps(saved))
+        return {"Authorization": "Bearer " + credentials.token}
     if config.get("service_account_file"):
         from google.auth.transport.requests import Request
         from google.oauth2.service_account import Credentials
@@ -37,10 +51,10 @@ def _headers(config, write):
     )
 
 
-def _tab(symbols, title, sheet_id):
+def _tab(symbols, title, sheet_id, first_row=1):
     # String cells hold untrusted tickers. Formulas contain only fixed attributes and row references.
     rows = []
-    for index, symbol in enumerate(symbols, 1):
+    for index, symbol in enumerate(symbols, first_row):
         cells = [{"stringValue": symbol}]
         cells.extend(
             {"formulaValue": f'=GOOGLEFINANCE(A{index},"{attr}")'}

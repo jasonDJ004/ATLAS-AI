@@ -73,3 +73,7 @@ Use google_watchlist for indicative quotes from the configured sheet. Use google
 ## Interactive chart requests
 
 When the user wants an interactive graph, use market_chart with an exchange-qualified symbol, optional compare list and requested period. Prefer the MCP Apps view to a static export for these requests. Confirm the sector benchmark and state the actual coverage and quote delay. Google watchlist prices are indicative. Never imply that historical closes or the local Session trail are a live exchange feed.
+
+## Stored equity history
+
+Use stored_prices for NSE EQ historical OHLCV when available. Inspect coverage, dates and provenance. Distinguish community data from official NSE files. Prices are unadjusted and may have gaps. Never mark an archived close as a verified current quote or infer financial grades from it. See docs/market-data.md for authorized import and sync.

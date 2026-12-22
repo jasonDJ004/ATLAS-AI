@@ -9,6 +9,7 @@ cargo test --manifest-path native/Cargo.toml --offline --locked
 python -m engine.build_native
 python -m pytest -q
 python -m engine.demo
+python -m engine.market_data status
 ```
 
-Check that both suites run and the demo prints synthetic INR scenarios. Rebuild after native changes. No server is needed.
+Check that both suites run and the demo prints synthetic INR scenarios. Rebuild after native changes. For historical data, inspect docs/market-data.md. Do not bundle credentials or redistribute downloaded records in a public environment. No server is needed for unit tests.

@@ -21,7 +21,7 @@ from starlette.responses import PlainTextResponse
 from .broker_mcp import DIRECTORY, DesktopLogin, fetch, normalize
 from .data_provider import broker, now
 from .intelligence import analyze
-from . import chart, google_finance
+from . import chart, google_finance, google_setup, market_data
 
 accounts = ContextVar("accounts", default={})
 server = FastMCP(
@@ -206,6 +206,28 @@ def research_schema() -> dict[str, Any]:
     }
 
 
+@server.tool(annotations=LOCAL)
+async def stored_prices(symbol: str, limit: int = 30) -> dict[str, Any]:
+    """Read up to 500 unadjusted NSE EQ daily OHLCV observations, oldest first. Never live prices."""
+    db = accounts.get().get("charts", {}).get("database")
+    if not db:
+        raise ToolError("No history database configured")
+    if (
+        not re.fullmatch(r"NSE:[A-Z0-9][A-Z0-9.& _-]{0,24}", symbol)
+        or not 1 <= limit <= 500
+    ):
+        raise ToolError("Use an NSE equity and a limit of 1–500")
+    try:
+        rows = await asyncio.to_thread(market_data.history, db, symbol, limit)
+    except Exception:
+        raise ToolError("Cannot read history database") from None
+    return dict(
+        symbol=symbol,
+        observations=rows,
+        warning="Historical INR only. Sessions may be missing. Verify splits and dividends.",
+    )
+
+
 chart.register(server, accounts, google_watchlist, live_quotes, daily_history)
 
 
@@ -272,13 +294,11 @@ def main():
         uvicorn.run(app, host="127.0.0.1", port=8765, access_log=False, ws="none")
     else:
         bindings = json.loads(os.environ.get("ATLAS_ACCOUNTS", "{}"))
-        if "google_finance" not in bindings and os.getenv("ATLAS_GOOGLE_SHEET_ID"):
-            bindings["google_finance"] = {
-                "spreadsheet_id": os.environ["ATLAS_GOOGLE_SHEET_ID"],
-                "sheets_key": os.getenv("ATLAS_GOOGLE_SHEETS_KEY"),
-                "service_account_file": os.getenv("ATLAS_GOOGLE_SERVICE_ACCOUNT_FILE"),
-                "allow_temporary_tabs": os.getenv("ATLAS_GOOGLE_TEMP_TABS") == "1",
-            }
+        if "google_finance" not in bindings:
+            google = google_setup.binding()
+            if google:
+                bindings["google_finance"] = google
+        bindings.setdefault("charts", {}).setdefault("database", str(market_data.DB))
         if args.kite_login:
             bindings["kite"] = {"login": DesktopLogin()}
         accounts.set(bindings)
