@@ -19,3 +19,7 @@ Use GitHub private vulnerability reporting if enabled. Otherwise request a priva
 ## Optional native code
 
 Rust runs inside the Python process with the same permissions. Enable acceleration only in a private trusted checkout. Review the build helper and crate before compiling. The build uses Cargo offline with a locked dependency-free manifest. Keep native/target out of version control and rebuild locally after updates. Leave ATLAS_RUST unset to use the default Python path. The explicit benchmark and explicit Rust mode load the native library directly.
+
+## MCP deployment
+
+Follow [MCP setup](docs/mcp.md). Use separate desktop processes or provision distinct per-user HTTP keys and broker grants. Keep secrets outside this folder. Never expose the loopback listener directly. The hosted operator is trusted with all configured broker credentials. Revoke compromised grants with the broker and rotate ATLAS keys independently.

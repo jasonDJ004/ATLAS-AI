@@ -93,3 +93,6 @@ mod tests {
         assert!(summarize(&mut [], 1.0).is_none());
     }
 }
+
+#[cfg(test)]
+mod regression;
