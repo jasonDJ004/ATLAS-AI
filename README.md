@@ -1,121 +1,93 @@
 # ATLAS AI
 
-## Description
+ATLAS is a research assistant for Indian stocks and exchange-traded funds (ETFs). It helps you **see what moved your portfolio, compare a stock with its sector, and estimate how a purchase would change your risk**.
 
-ATLAS AI is a research-only workspace agent for Codex, Claude Code and Google Antigravity for Indian stocks and ETFs. It combines dated market evidence, technical charts, sector comparisons and portfolio simulations in one answer. It supports NSE and BSE securities, reports in INR and IST, and uses an optional local Rust accelerator for large simulations.
+Use ATLAS in Codex, Claude Code or Google Antigravity. Your chat client supplies the AI model. This repository supplies the research instructions, financial calculations and interactive charts. **ATLAS cannot place, change or cancel orders.**
 
-[Download the latest release](https://github.com/jasonDJ004/ATLAS-AI/releases/latest) · [Setup and optional Rust](RUNBOOK.md#developer-setup) · [Privacy](SECURITY.md)
+[Try the demo](#try-atlas-without-a-broker-account) · [Set up your daily brief](docs/daily.md) · [Connect a broker](docs/mcp.md) · [Privacy](SECURITY.md)
 
-## Get started
+## What can I ask?
 
-1. Download **Source code (zip)** and extract it into a private folder.
-2. Open the folder containing `AGENTS.md` in your preferred client. Use Python 3.11+.
-3. Paste this request into chat.
-
-> Read AGENTS.md, set up a virtual environment with requirements.txt and show the offline candlestick demo.
-
-## Daily portfolio brief
-
-Ask **“Atlas, give me my daily brief.”** See unrealized gains and losses, which positions drove the latest move, sector weights and potential loss under a market drop. Check watchlist alerts, market movers, unusual volume and your upcoming events in the same view. Use `python -m engine.daily`, the `daily_brief` MCP tool or the authenticated `/daily` dashboard. [Set up holdings and alerts](docs/daily.md).
-
-## Choose a client
-
-| Client | How to start | Specialist reviews |
-| --- | --- | --- |
-| Codex | Open the repository root and start a chat | Native agents in `.codex/agents/` |
-| Claude Code | Start `claude` from the repository root. `CLAUDE.md` imports the shared instructions | Native project subagents in `.claude/agents/` |
-| Google Antigravity | Open the repository as a workspace. The rule in `.agents/rules/atlas.md` directs the assistant to the shared instructions | Native delegation when available. Otherwise ATLAS runs the two reviews in the main conversation and discloses the fallback |
-
-All three use the same Python engine, optional Rust acceleration and local reports. Data and broker tools depend on the client and its permissions. [Claude Code subagents](https://code.claude.com/docs/en/sub-agents) · [Antigravity rules](https://antigravity.google/docs/rules-workflows)
-
-## How the agents work
-
-| Agent | Role |
+| Ask ATLAS | What you get |
 | --- | --- |
-| ATLAS | Runs the conversation, checks portfolio constraints, delegates research, runs calculations and writes the final answer |
-| ORACLE | Verifies prices, history, filings and announcements, selects comparable companies and explains business developments |
-| SENTINEL | Challenges the investment case and checks leverage, concentration, liquidity, downside and portfolio fit |
+| “Give me my daily brief.” | Gains and losses, the holdings behind the latest move, sector exposure and watchlist alerts. |
+| “How did Infosys perform against Nifty IT over six months?” | An [interactive chart](docs/charts.md) comparing returns over the dates available for both. |
+| “Where are the support and resistance levels for NMDC?” | The lowest low and highest high of the previous 20 completed price bars, compared with the latest close. |
+| “Compare NMDC with other iron ore miners.” | A review of valuation, growth, debt and risks using comparable reporting periods. |
+| “Shortlist three stocks from my list and explain why.” | A [ranking](RUNBOOK.md#batch-stock-screening) with supporting evidence, risks and reasons for excluding candidates. |
+| “What if I buy five shares of TCS?” | Estimated costs, cash left and downside compared with another stock and keeping the cash. |
+| “How much could I lose if the market fell 20%?” | A [stress test](RISK.md) showing the estimated loss in rupees if invested holdings fell together and cash stayed unchanged. |
 
-1. **Build one dated snapshot.** ATLAS identifies the security and timeframe, checks available market sources and reads relevant holdings, cash, budget, horizon, risk tolerance and protected positions.
-2. **Research in parallel.** ORACLE checks sources and business relevance. SENTINEL independently reviews downside and portfolio exposure. Simple questions stay in the main conversation.
-3. **Compare.** Match companies by industry, reporting period and accounting basis. Discuss why a stock trades above or below its peers and identify missing evidence.
-4. **Simulate.** WHAT-IF compares the proposed purchase, an eligible alternative and cash against the current portfolio. It accounts for whole shares, estimated charges and contributions. It uses shared market paths across choices and checks cash limits and protected holdings.
-5. **Report.** ATLAS leads with the decision, dated prices, key risks and source links. It includes live interactive 2D TradingView-style HTML charts (no PNG/PDF exports). Critical evidence gaps lead to **WAIT FOR DATA**.
+## Try ATLAS without a broker account
 
-| Mode | Scope |
-| --- | --- |
-| Quick | Prices, recent developments, support and resistance, and major risks |
-| Standard (default) | Both specialist reviews, valuation, portfolio risk and 10,000 simulation paths when relevant |
-| Deep | More extensive research and stress scenarios, typically 100,000 paths when relevant, with up to one million on request when feasible |
+1. Install Python 3.11 or newer. [Download the source](https://github.com/jasonDJ004/ATLAS-AI/archive/refs/heads/main.zip) and extract it into a private folder.
+2. Open the folder containing `AGENTS.md` in your chat client.
+3. Send the following message.
 
-## Automatic support and resistance
+> Read AGENTS.md, set up a Python virtual environment with requirements.txt, run the offline demo and explain the three choices in plain English.
 
-![Synthetic daily candles showing support at ₹122.85 and resistance at ₹135.37](docs/candles-demo.png)
-
-Ask **“Atlas, analyze NMDC.”** ATLAS includes the latest dated close and two reference levels in the answer and on the chart.
-
-| Level | Calculation | Chart |
-| --- | --- | --- |
-| Support | Lowest low of the previous 20 bars | Green dashed line |
-| Resistance | Highest high of the previous 20 bars | Red dotted line |
-
-In the fictional example above, ₹129.40 closed inside the ₹122.85–₹135.37 range. ATLAS excludes the latest bar when setting the levels so a close outside the range is visible. It needs 21 completed bars. Daily bars are the default. These levels are reference points, not trade signals.
-
-## What to ask
-
-| Request | Result |
-| --- | --- |
-| “Compare NMDC with other iron-ore miners.” | Matched peers, valuation differences and risks |
-| “Show a 15-minute chart with RSI.” | Candles, levels, moving averages and volume when matching data is available |
-| “What if I buy five shares?” | Costs and portfolio changes versus an alternative and cash |
-| “Show a 30% market crash heatmap.” | Estimated loss in rupees with cash held flat |
-
-## Data, portfolio and privacy
-
-- **Market data** comes from available authorized sources or user-provided files. Check each quote's timestamp and exchange. The offline demo uses synthetic prices and holdings.
-- **Portfolio setup** accepts a redacted Zerodha holdings CSV or manually entered positions. Confirm quantities and average cost, then specify available cash separately from your budget. Provide your horizon and risk preferences so ATLAS can personalize comparisons. Say “Atlas, protect TATASILVER from suggested selling” if appropriate.
-- **Kite MCP** can supply authorized read-only holdings, positions, funds, quotes and history when the tools are available. The agent runs in research-only mode. Live feeds depend on the connection and available permissions.
-- **Private state** lives in `data/`, `memory/`, `reports/` and `config/watchlist.json`. These files can contain plaintext financial records and are excluded from Git. Keep your workspace private and credentials out of chat and project files. [Privacy guide](SECURITY.md)
-
-## Local engine and verification
-
-Python handles finance calculations. Optional Rust code accelerates portfolio valuation and statistics in Monte Carlo runs. Python remains available as a fallback. Candlesticks, sensitivity heatmaps, peer bars, and multi-agent benchmarks render as live interactive 2D HTML (PNG/PDF exports are disabled). [Developer setup and Rust build](RUNBOOK.md#developer-setup)
-
-The workspace validation passed **384 Python tests with Rust and MCP enabled and 135 Rust tests**, including **201 synthetic trading cases** for buys and sells, fees, contributions, crash exposure, cash and position limits, protected holdings and quote freshness. These cases exercise calculation and decision logic using known inputs. [Trading simulation tests](tests/test_trading_simulation.py)
-
-Run tests from the project folder after installing the dependencies.
+If you prefer the terminal, run these commands from that folder on macOS or Linux. [Windows setup](RUNBOOK.md#developer-setup) is also available.
 
 ```bash
-python -m pytest -q tests/test_trading_simulation.py
-python -m pytest -q
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python -m engine.demo
 ```
 
-[Research sources](RESEARCH.md) · [Risk models](RISK.md) · [Agent instructions](AGENTS.md) · [Technical guide](RUNBOOK.md)
+### What the demo shows
 
-## Screen a list of stocks
+The fictional portfolio starts with ₹500 in shares and ₹300 in cash. ATLAS compares two ways to invest ₹250 with keeping the cash.
 
-> Atlas, shortlist the top three from NMDC, Coal India, Tata Steel, JSW Steel and Vedanta. Explain the ranking and show any exclusions.
+| Choice | Estimated charges | Cash left | Loss if all shares fall 30% |
+| --- | ---: | ---: | ---: |
+| A · Buy 5 shares of DEMO2 | ₹0.30 | ₹49.70 | ₹225 |
+| B · Buy 10 shares of DEMO3 | ₹0.30 | ₹49.70 | ₹225 |
+| C · Keep the cash | ₹0.00 | ₹300.00 | ₹150 |
 
-The screener ranks a supplied universe using the configured opportunity weights for fundamentals, valuation, growth, technicals, intelligence and suitability. ATLAS gathers and grades evidence first. The Rust backend scores eligible rows and sorts them in one call. Stale or unverified quotes, incomplete reviews and critical risk flags exclude a candidate. The result is a research shortlist. [Screener input format](RUNBOOK.md#batch-stock-screening)
+Either purchase moves ₹250 from cash into shares. If all shares fall 30%, that adds **₹75** to the loss. Actual losses depend on how each stock performs.
 
-Build the local Rust library with `python -m engine.build_native`. Screening uses it automatically when available and otherwise uses Python.
+## Use ATLAS Daily with your own data
 
-## Rust stock intelligence
+In the same virtual environment, install the market data dependencies and initialize the local database. The offline demo needs only the basic installation above.
 
-[Stock intelligence guide](docs/intelligence.md) covers automatic shortlists, manual review, sector and peer comparisons, investor disclosures, news reactions and historical scenarios. Requires the native build. On Codex Cloud x86-64 use [installation](docs/cloud-install.sh) and [session activation](docs/cloud-start.md).
+```bash
+python -m pip install -r requirements-mcp.txt
+python -m engine.market_data init
+```
 
-## Connect via MCP
+1. [Load NSE price history](docs/market-data.md) from an authorized source or import a supported CSV file.
+2. [Add your holdings](docs/daily.md#start-locally) to `data/portfolio.csv` with the symbol, quantity, average cost and sector. Skip this step for a market-only brief.
+3. Ask **“Atlas, give me my daily brief”** or run `python -m engine.daily`. To check a watchlist without reading holdings, run `python -m engine.daily --watch INFY TCS --no-portfolio`.
 
-[Set up the ATLAS MCP server](docs/mcp.md) for desktop Kite OAuth, direct Kite Connect reads or authenticated multi-user HTTP. Get on-demand quotes, daily candles, holdings, positions and funds, then run Rust-backed stock research. No orders are exposed. Live access requires an authorized broker connection.
+The brief compares the latest two stored closing prices using your current share quantities. **Last move** estimates the change between those closes. **Unrealized gain or loss** compares the latest value with what you paid. Trades, dividends and missing dates can make your actual account return different.
 
-## International stock quotes
+[Set watchlist alerts](docs/daily.md#personalize-the-brief) for price moves, unusual volume or a price crossing your chosen level. ATLAS checks alerts when you open or refresh the brief.
 
-[Connect Google Finance through Sheets](docs/google-finance.md) to read a watchlist or request up to 25 supported exchange-qualified symbols at a time. Quotes include local currency, trade time and reported delay when available. These are indicative data. The NSE/BSE screener still requires verified quotes.
+## Connect market data and charts
 
-## Interactive charts
+| To use | What to set up |
+| --- | --- |
+| Interactive charts and the daily dashboard | Connect a compatible chat client to the [ATLAS Model Context Protocol (MCP) server](docs/mcp.md), or use [authenticated HTTP mode](docs/mcp.md#hosted-access-for-multiple-users) for `/daily` and `/charts`. |
+| Current NSE or BSE quotes and account data | Authorize [Kite or another supported broker](docs/mcp.md#desktop-kite-login) for read-only access. ATLAS Daily can request fresh quotes for the holdings in your CSV. |
+| International quotes | Connect [Google Finance through Google Sheets](docs/google-finance.md) with your own authorization. Coverage varies by exchange and quotes may be delayed. |
 
-Use [market_chart in chat or the ATLAS web page](docs/charts.md) for interactive 2D comparisons. Choose Session, 1D, 5D, 1M, 6M, 1Y, 3Y, 5Y or MAX and compare up to three benchmarks. The chart checks the Google watchlist or broker for quotes every minute while visible. Longer histories require authorized daily candles or imported closes.
+The download includes no market database or shared credentials. Check the source and timestamp before using a price. A chart can refresh every minute and still show delayed quotes.
 
-## Historical stock database and Google setup
+## How ATLAS reviews a stock
 
-[Install market data](docs/market-data.md) with `bash setup-market.sh`. Load official NSE equity reports, opt into a community archive, or import authorized CSVs. The desktop MCP server reads local history through stored_prices and market_chart. A separate Google sign-in helper creates a personal watchlist. Each user supplies their own Google authorization.
+- **ORACLE** checks dated prices, filings and news, then compares the company with similar businesses.
+- **SENTINEL** examines what could go wrong, including high debt and too much of your money in one stock or sector.
+- **ATLAS** weighs both reviews and explains the conclusion. For a proposed purchase, it checks your available cash, budget, time horizon and risk tolerance.
+
+If your client cannot run separate agents, ATLAS explains which checks it performed itself.
+
+Choose **Quick** for a short review, **Standard** for the default research and risk checks, or **Deep** for more detailed comparisons and simulations. When essential evidence is missing or prices are stale, ATLAS reports **WAIT FOR DATA** and explains the gap.
+
+## Privacy and development
+
+Keep personal files in a private workspace. Git ignores `data/`, `memory/`, `reports/` and `config/watchlist.json`, but the files can contain unencrypted financial records. Redact account identifiers before importing a CSV. Never paste passwords or API keys into chat. Read the [security guide](SECURITY.md) before connecting a real account.
+
+Python runs the offline demo and daily brief. [Build the Rust library](RUNBOOK.md#developer-setup) for faster simulations and the [stock intelligence module](docs/intelligence.md), which analyzes sector performance, investor disclosures and historical reactions to news from a supplied research snapshot.
+
+[Developer setup and tests](RUNBOOK.md#developer-setup) · [Research sources](RESEARCH.md) · [Agent instructions](AGENTS.md) · [Cloud setup](docs/cloud-start.md) · [MIT license](LICENSE)
