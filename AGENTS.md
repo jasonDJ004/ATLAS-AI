@@ -61,3 +61,7 @@ For requests to pick or shortlist stocks from a list, assemble a common dated re
 ## Stock intelligence reports
 
 For automatic selection or manual stock reviews with sector, ownership, news and scenario analysis, use the verified snapshot format in docs/intelligence.md and engine.intelligence.analyze. Retain the research and risk reviews above. Omit symbols for a five-stock shortlist or pass the requested exchange-qualified symbols for manual review. Show exclusions, data dates, missing coverage and sample sizes. Keep filings separate from daily flows and label news reactions as associations. Never infer undisclosed holders.
+
+## ATLAS MCP
+
+When ATLAS MCP is connected, use list_brokers to discover aliases. Read only the authorized account for the current user. Use account_snapshot, live_quotes and daily_history for requested data. Check completeness, pagination and observation times. Use research_schema and stock_research for the common snapshot. Never collect broker credentials in tool arguments or chat.

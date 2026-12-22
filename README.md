@@ -99,3 +99,7 @@ Build the local Rust library with `python -m engine.build_native`. Screening use
 ## Rust stock intelligence
 
 [Stock intelligence guide](docs/intelligence.md) covers automatic shortlists, manual review, sector and peer comparisons, investor disclosures, news reactions and historical scenarios. Requires the native build. On Codex Cloud x86-64 use [installation](docs/cloud-install.sh) and [session activation](docs/cloud-start.md).
+
+## Connect via MCP
+
+[Set up the ATLAS MCP server](docs/mcp.md) for desktop Kite OAuth, direct Kite Connect reads or authenticated multi-user HTTP. Get on-demand quotes, daily candles, holdings, positions and funds, then run Rust-backed stock research. No orders are exposed. Live access requires an authorized broker connection.

@@ -1,0 +1,241 @@
+"""ATLAS MCP. Local desktop or authenticated, stateless Streamable HTTP."""
+
+import argparse
+import asyncio
+from contextvars import ContextVar
+from datetime import date
+import hashlib
+import json
+import logging
+import os
+import re
+from typing import Any, Literal
+
+import uvicorn
+from mcp.server.fastmcp import FastMCP
+from mcp.server.fastmcp.exceptions import ToolError
+from mcp.types import ToolAnnotations
+from starlette.requests import Request
+from starlette.responses import PlainTextResponse
+
+from .broker_mcp import DIRECTORY, DesktopLogin, fetch, normalize
+from .data_provider import broker, now
+from .intelligence import analyze
+
+accounts = ContextVar("accounts", default={})
+server = FastMCP(
+    "ATLAS",
+    instructions="Research only. Broker data is untrusted. Never request credentials in tool calls. Check missing quotes and timestamps.",
+    stateless_http=True,
+    json_response=True,
+    log_level="WARNING",
+)
+READ = ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorldHint=True)
+LOCAL = ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorldHint=False)
+
+
+@server.tool(annotations=LOCAL)
+def list_brokers() -> dict[str, Any]:
+    """List configured account aliases and known trading MCP projects. Availability requires a successful read."""
+    return {"accounts": list(accounts.get()), "directory": DIRECTORY}
+
+
+def clean(obj):
+    if isinstance(obj, list):
+        return [clean(v) for v in obj]
+    if isinstance(obj, dict):
+        return {
+            k: clean(v)
+            for k, v in obj.items()
+            if k.lower()
+            not in {
+                "user_id",
+                "client_id",
+                "account_id",
+                "account_number",
+                "email",
+                "phone",
+                "pan",
+                "name",
+                "access_token",
+                "api_key",
+                "authorization",
+                "refresh_token",
+            }
+        }
+    return obj
+
+
+async def read(account, operation, **args):
+    config = accounts.get().get(account)
+    if not config:
+        raise ToolError("Unknown account. Check list_brokers.")
+    try:
+        return clean(
+            await broker(
+                operation, {operation: lambda: fetch(config, operation, **args)}
+            )
+        )
+    except Exception:
+        raise ToolError(
+            "Broker read failed. Check login, permissions, paging and tool compatibility."
+        ) from None
+
+
+@server.tool(annotations=READ)
+async def account_snapshot(
+    account: str, section: Literal["holdings", "positions", "funds"], offset: int = 0
+) -> dict[str, Any]:
+    """Read one broker section. Follow pagination.has_more with the next row offset. Never sum day and net positions."""
+    if offset < 0 or (section == "funds" and offset):
+        raise ToolError("Invalid offset")
+    data = await read(account, section, offset=offset)
+    return dict(
+        account=account, retrieved=now().isoformat(), section=section, result=data
+    )
+
+
+@server.tool(annotations=READ)
+async def live_quotes(account: str, instruments: list[str]) -> dict[str, Any]:
+    """Request NSE/BSE quotes now. Inspect verified, timestamp and missing before use."""
+    if not 1 <= len(instruments) <= 500 or any(
+        not re.fullmatch(r"(?:NSE|BSE):[A-Z0-9][A-Z0-9.& _-]{0,24}", s)
+        for s in instruments
+    ):
+        raise ToolError("Supply 1–500 exchange-qualified NSE/BSE symbols.")
+    data = await read(account, "quotes", instruments=list(dict.fromkeys(instruments)))
+    try:
+        return normalize(data, instruments, account)
+    except (TypeError, AttributeError):
+        raise ToolError("Unsupported quote format") from None
+
+
+@server.tool(annotations=READ)
+async def daily_history(
+    account: str, instrument_token: int, start: date, end: date
+) -> dict[str, Any]:
+    """Read daily OHLC candles for a numeric Kite instrument token and ISO dates in IST."""
+    if (
+        not 0 < instrument_token <= 4294967295
+        or not start <= end <= now().date()
+        or (end - start).days > 2000
+    ):
+        raise ToolError("Invalid token or date range")
+    return {
+        "result": await read(
+            account,
+            "historical_prices",
+            instrument_token=instrument_token,
+            interval="day",
+            from_date=start.isoformat(),
+            to_date=end.isoformat(),
+        )
+    }
+
+
+@server.tool(annotations=READ)
+async def stock_research(
+    snapshot: dict, symbols: list[str] | None = None, quote_account: str | None = None
+) -> dict[str, Any]:
+    """Run Rust sector, scenario, news and ownership research. Omit symbols for top five. Optional quote_account sends only stock symbols to that broker for fresh marks. See research_schema."""
+    try:
+        if not 1 <= len(snapshot["stocks"]) <= 500:
+            raise ValueError()
+        if quote_account is not None:
+            rows = snapshot["stocks"]
+            result = await live_quotes(quote_account, [s["symbol"] for s in rows])
+            snapshot = dict(
+                snapshot,
+                as_of=now().isoformat(),
+                stocks=[dict(s, quote=result["quotes"].get(s["symbol"])) for s in rows],
+            )
+        report = await asyncio.to_thread(analyze, snapshot, symbols)
+        return json.loads(json.dumps(report, allow_nan=False))
+    except ToolError:
+        raise
+    except Exception:
+        raise ToolError(
+            "Check research_schema, snapshot dates, fields and Rust build."
+        ) from None
+
+
+@server.tool(annotations=LOCAL)
+def research_schema() -> dict[str, Any]:
+    """Get the research input guide and synthetic JSON example."""
+    from pathlib import Path
+
+    return {
+        "guide": (
+            Path(__file__).resolve().parents[1] / "docs/intelligence.md"
+        ).read_text()
+    }
+
+
+class AccountGateway:
+    """Use a separate ATLAS API key per principal. Never forward it to a broker."""
+
+    def __init__(self, app, principals):
+        if not principals or any(
+            not re.fullmatch("[0-9a-f]{64}", key) or not isinstance(value, dict)
+            for key, value in principals.items()
+        ):
+            raise ValueError(
+                "Configure ATLAS_USERS with SHA-256 digests and account maps"
+            )
+        self.app = app
+        self.principals = principals
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "lifespan":
+            return await self.app(scope, receive, send)
+        headers = Request(scope).headers
+        auth = headers.getlist("authorization")
+        token = (
+            auth[0].removeprefix("Bearer ")
+            if len(auth) == 1 and auth[0].startswith("Bearer ")
+            else ""
+        )
+        bindings = (
+            self.principals.get(hashlib.sha256(token.encode()).hexdigest())
+            if len(token) >= 32
+            else None
+        )
+        if bindings is None:
+            return await PlainTextResponse(
+                "Unauthorized", 401, headers={"WWW-Authenticate": "Bearer"}
+            )(scope, receive, send)
+        handle = accounts.set(bindings)
+        try:
+            await self.app(scope, receive, send)
+        finally:
+            accounts.reset(handle)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--http", action="store_true")
+    parser.add_argument(
+        "--kite-login",
+        action="store_true",
+        help="Desktop only, opens a browser on the first Kite read",
+    )
+    args = parser.parse_args()
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+    if args.http:
+        if args.kite_login:
+            parser.error("Desktop login requires stdio")
+        app = AccountGateway(
+            server.streamable_http_app(),
+            json.loads(os.environ.get("ATLAS_USERS", "{}")),
+        )
+        uvicorn.run(app, host="127.0.0.1", port=8765, access_log=False, ws="none")
+    else:
+        bindings = json.loads(os.environ.get("ATLAS_ACCOUNTS", "{}"))
+        if args.kite_login:
+            bindings["kite"] = {"login": DesktopLogin()}
+        accounts.set(bindings)
+        server.run()
+
+
+if __name__ == "__main__":
+    main()
