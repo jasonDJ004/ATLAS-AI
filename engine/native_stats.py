@@ -44,6 +44,10 @@ _CONCENTRATION_NAMES = (
     "top3_weight",
 )
 _ROBUST_NAMES = ("median", "mad", "p25", "p75", "iqr", "mean", "sample_std")
+_STRESS_NAMES = ("loss", "loss_fraction", "shocked_total", "drawdown_pct", "recovery_factor")
+_TX_COST_NAMES = ("turnover", "brokerage", "exchange", "sebi", "gst", "stt", "stamp_or_dp", "total")
+_POS_SIZE_NAMES = ("affordable_qty", "risk_capped_qty", "vol_capped_qty", "est_cost", "residual_cash")
+_RATE_KEYS = ("brokerage", "exchange", "sebi", "gst", "stt", "stamp", "dp")
 
 
 def library_path():
@@ -124,12 +128,44 @@ def _load_extended():
     robust_fn.argtypes = (rw1, ctypes.c_size_t, rw1)
     robust_fn.restype = ctypes.c_int
 
+    stress_fn = library.atlas_stress_v1
+    stress_fn.argtypes = (
+        dptr,
+        dptr,
+        ctypes.c_double,
+        ctypes.c_size_t,
+        ctypes.c_size_t,
+        rw1,
+    )
+    stress_fn.restype = ctypes.c_int
+
+    tx_fn = library.atlas_tx_costs_v1
+    tx_fn.argtypes = (ctypes.c_double, ctypes.c_double, ro1, rw1)
+    tx_fn.restype = ctypes.c_int
+
+    pos_fn = library.atlas_position_size_v1
+    pos_fn.argtypes = (
+        ctypes.c_double,
+        ctypes.c_double,
+        ro1,
+        ctypes.c_double,
+        ctypes.c_double,
+        ctypes.c_double,
+        ctypes.c_double,
+        ctypes.c_double,
+        rw1,
+    )
+    pos_fn.restype = ctypes.c_int
+
     return dict(
         mc=mc_fn,
         technical=tech_fn,
         concentration=conc_fn,
         tail=tail_fn,
         robust=robust_fn,
+        stress=stress_fn,
+        tx_costs=tx_fn,
+        position_size=pos_fn,
     )
 
 
@@ -281,3 +317,94 @@ def robust_stats(values, backend="auto"):
     if kernel(arr, arr.size, output):
         raise ValueError("Invalid robust stats inputs")
     return dict(zip(_ROBUST_NAMES, output.tolist()))
+
+
+def _rates_array(rates):
+    if isinstance(rates, dict):
+        return np.ascontiguousarray([float(rates[k]) for k in _RATE_KEYS], dtype=np.float64)
+    arr = np.ascontiguousarray(rates, dtype=np.float64)
+    if arr.shape != (7,):
+        raise ValueError("Expected 7 fee rates: brokerage, exchange, sebi, gst, stt, stamp, dp")
+    return arr
+
+
+def stress_shocks(values, shocks, cash=0.0, backend="auto"):
+    """Evaluate batch scenario shocks in Rust; returns list of metric dicts or None."""
+    kernel = _ext_kernel("stress", backend)
+    if kernel is None:
+        return None
+    vals = np.ascontiguousarray(values, dtype=np.float64)
+    shk = np.ascontiguousarray(shocks, dtype=np.float64)
+    if vals.ndim != 1 or shk.ndim != 2 or shk.shape[1] != vals.size:
+        raise ValueError("Expected values (A,) and shocks (S, A)")
+    scenarios, assets = shk.shape
+    v_ptr = (
+        vals.ctypes.data_as(ctypes.POINTER(ctypes.c_double))
+        if assets
+        else ctypes.POINTER(ctypes.c_double)()
+    )
+    s_ptr = (
+        shk.ctypes.data_as(ctypes.POINTER(ctypes.c_double))
+        if shk.size
+        else ctypes.POINTER(ctypes.c_double)()
+    )
+    output = np.empty(scenarios * 5, dtype=np.float64)
+    if kernel(v_ptr, s_ptr, float(cash), assets, scenarios, output):
+        raise ValueError("Invalid stress shock inputs")
+    rows = output.reshape((scenarios, 5))
+    return [
+        {
+            name: None if name == "loss_fraction" and np.isnan(val) else float(val)
+            for name, val in zip(_STRESS_NAMES, row.tolist())
+        }
+        for row in rows
+    ]
+
+
+def tx_costs(quantity, price, rates, backend="auto"):
+    """Compute Indian equity fee breakdown in Rust; returns dict or None."""
+    kernel = _ext_kernel("tx_costs", backend)
+    if kernel is None:
+        return None
+    r_arr = _rates_array(rates)
+    output = np.empty(8, dtype=np.float64)
+    if kernel(float(quantity), float(price), r_arr, output):
+        raise ValueError("Invalid transaction cost inputs")
+    return dict(zip(_TX_COST_NAMES, output.tolist()))
+
+
+def position_size(
+    budget,
+    price,
+    rates,
+    *,
+    risk_budget=0.0,
+    stop_loss_pct=0.0,
+    volatility_ann=0.0,
+    target_vol_pct=0.0,
+    portfolio_value=0.0,
+    backend="auto",
+):
+    """Compute fee-aware affordability plus risk/vol caps in Rust; returns dict or None."""
+    kernel = _ext_kernel("position_size", backend)
+    if kernel is None:
+        return None
+    r_arr = _rates_array(rates)
+    output = np.empty(5, dtype=np.float64)
+    if kernel(
+        float(budget),
+        float(price),
+        r_arr,
+        float(risk_budget),
+        float(stop_loss_pct),
+        float(volatility_ann),
+        float(target_vol_pct),
+        float(portfolio_value),
+        output,
+    ):
+        raise ValueError("Invalid position sizing inputs")
+    result = dict(zip(_POS_SIZE_NAMES, output.tolist()))
+    for k in ("affordable_qty", "risk_capped_qty", "vol_capped_qty"):
+        result[k] = int(result[k])
+    return result
+

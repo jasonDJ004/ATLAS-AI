@@ -1,5 +1,6 @@
 """Illustrative shock tests, independent of the historical distribution."""
 
+import os
 from .risk_analysis import validate
 
 
@@ -7,21 +8,6 @@ def stress(values, sectors, cash=0):
     total = validate(values, cash)
     result = {}
 
-    def add(key, description, shock, kind="direct"):
-        loss = -sum(v * shock(k) for k, v in values.items())
-        result[key] = dict(
-            loss=round(loss, 2),
-            loss_fraction=loss / total if total else None,
-            type=kind,
-            assumptions=description,
-        )
-
-    for percent in (5, 10, 20, 30):
-        add(
-            f"market_{percent}",
-            f"All invested instruments fall {percent}%",
-            lambda k: -percent / 100,
-        )
     macro = [
         (
             "rates",
@@ -57,26 +43,74 @@ def stress(values, sectors, cash=0):
     def sector(k):
         return (sectors.get(k) or "Unknown").strip().lower()
 
-    for key, event, labels, special, base in macro:
-        add(
-            key,
-            f"{event}. {', '.join(labels)} sectors {special:+.0%}, others {base:+.0%}",
-            lambda k: special if sector(k) in labels else base,
-            "estimated macro",
-        )
     by_sector = {}
     for k, v in values.items():
         by_sector[sector(k)] = by_sector.get(sector(k), 0) + v
     largest_sector = max(by_sector, key=by_sector.get, default=None)
-    add(
-        "sector",
-        f"Largest sector ({largest_sector}) falls 40%, unknowns grouped",
-        lambda k: -0.4 if sector(k) == largest_sector else 0,
-    )
     largest = max(values, key=values.get, default=None)
-    add(
-        "largest",
-        f"Largest holding ({largest}) falls 30%",
-        lambda k: -0.3 if k == largest else 0,
+
+    specs = []
+    for percent in (5, 10, 20, 30):
+        specs.append(
+            (
+                f"market_{percent}",
+                f"All invested instruments fall {percent}%",
+                "direct",
+                [-percent / 100 for _ in values],
+            )
+        )
+    for key, event, labels, special, base in macro:
+        specs.append(
+            (
+                key,
+                f"{event}. {', '.join(labels)} sectors {special:+.0%}, others {base:+.0%}",
+                "estimated macro",
+                [special if sector(k) in labels else base for k in values],
+            )
+        )
+    specs.append(
+        (
+            "sector",
+            f"Largest sector ({largest_sector}) falls 40%, unknowns grouped",
+            "direct",
+            [-0.4 if sector(k) == largest_sector else 0.0 for k in values],
+        )
     )
+    specs.append(
+        (
+            "largest",
+            f"Largest holding ({largest}) falls 30%",
+            "direct",
+            [-0.3 if k == largest else 0.0 for k in values],
+        )
+    )
+
+    if os.getenv("ATLAS_RUST") == "1":
+        from .native_stats import stress_shocks
+
+        native = stress_shocks(
+            list(values.values()),
+            [s[3] for s in specs],
+            cash=cash,
+            backend="auto",
+        )
+        if native is not None:
+            for (key, description, kind, _), row in zip(specs, native, strict=True):
+                result[key] = dict(
+                    loss=round(row["loss"], 2),
+                    loss_fraction=row["loss_fraction"],
+                    type=kind,
+                    assumptions=description,
+                )
+            return result
+
+    vals = list(values.values())
+    for key, description, kind, shocks in specs:
+        loss = -sum(v * s for v, s in zip(vals, shocks))
+        result[key] = dict(
+            loss=round(loss, 2),
+            loss_fraction=loss / total if total else None,
+            type=kind,
+            assumptions=description,
+        )
     return result

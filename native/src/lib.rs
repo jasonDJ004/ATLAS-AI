@@ -4,7 +4,9 @@ mod screen;
 mod intelligence;
 mod mc;
 mod peers;
+mod portfolio;
 mod risk;
+mod stress;
 mod technical;
 use std::cmp::Ordering;
 
