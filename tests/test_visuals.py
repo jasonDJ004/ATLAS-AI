@@ -173,8 +173,20 @@ def test_trading_chart_live_2d_html():
     assert result["kind"] == "trading"
     assert result["engine"] == "lightweight-charts-4.2.3"
     assert result["interactive_2d"] is True
+    assert result["exchanges"] == ["NSE"]
+    assert result["order_flow"] is None
     assert "LightweightCharts" in result["html"]
     assert 'id="atlas-trading-data"' in result["html"]
+    live = visuals.trading_chart(
+        "NSE:DEMO",
+        "2026-12-22",
+        exchanges=["NSE", "BSE"],
+        order_flow={"live": True, "buy_per_sec": 4.2, "sell_per_sec": 2.8, "as_of": "11:15 IST"},
+        fmt="html",
+    )
+    assert live["exchanges"] == ["NSE", "BSE"]
+    assert live["order_flow"]["buy_per_sec"] == 4.2
+    assert live["order_flow"]["sell_per_sec"] == 2.8
     with pytest.raises(ValueError):
         visuals.trading_chart("NSE:DEMO", "2026-12-22", fmt="png")
     with pytest.raises(ValueError):

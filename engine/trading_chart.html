@@ -3,13 +3,14 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>ATLAS Trading Terminal</title>
+<title>ATLAS Premium Trading Terminal</title>
 <style>
   :root, [data-theme="dark"] {
-    --bg: #080f1d;
-    --surface: #0f172a;
-    --surface-2: #162036;
-    --border: #1f2d4a;
+    --bg: #070d19;
+    --surface: #0d1526;
+    --surface-2: #141f35;
+    --surface-3: #1b2944;
+    --border: #20304f;
     --text: #f1f5f9;
     --muted: #8ea0b8;
     --bull: #00c896;
@@ -18,21 +19,24 @@
     --bull-bot: rgba(0, 200, 150, 0.01);
     --bear: #f05252;
     --bear-soft: rgba(240, 82, 82, 0.14);
-    --bear-top: rgba(240, 82, 82, 0.32);
+    --bear-top: rgba(240, 82, 82, 0.30);
     --bear-bot: rgba(240, 82, 82, 0.01);
     --accent: #6366f1;
     --accent-soft: rgba(99, 102, 241, 0.16);
     --amber: #f59e0b;
-    --grid: rgba(148, 163, 184, 0.10);
-    --crosshair: rgba(148, 163, 184, 0.45);
-    --vol-up: rgba(0, 200, 150, 0.28);
-    --vol-dn: rgba(240, 82, 82, 0.28);
+    --sky: #38bdf8;
+    --violet: #a78bfa;
+    --grid: rgba(148, 163, 184, 0.09);
+    --crosshair: rgba(148, 163, 184, 0.48);
+    --vol-up: rgba(0, 200, 150, 0.30);
+    --vol-dn: rgba(240, 82, 82, 0.30);
     color-scheme: dark;
   }
   [data-theme="light"] {
     --bg: #f1f5f9;
     --surface: #ffffff;
     --surface-2: #f8fafc;
+    --surface-3: #eef2f7;
     --border: #e2e8f0;
     --text: #0f172a;
     --muted: #64748b;
@@ -42,11 +46,13 @@
     --bull-bot: rgba(0, 168, 126, 0.01);
     --bear: #e03e3e;
     --bear-soft: rgba(224, 62, 62, 0.11);
-    --bear-top: rgba(224, 62, 62, 0.24);
+    --bear-top: rgba(224, 62, 62, 0.22);
     --bear-bot: rgba(224, 62, 62, 0.01);
     --accent: #4f46e5;
     --accent-soft: rgba(79, 70, 229, 0.10);
     --amber: #d97706;
+    --sky: #0284c7;
+    --violet: #7c3aed;
     --grid: rgba(15, 23, 42, 0.06);
     --crosshair: rgba(15, 23, 42, 0.35);
     --vol-up: rgba(0, 168, 126, 0.24);
@@ -56,93 +62,98 @@
   * { box-sizing: border-box; }
   body {
     margin: 0;
-    padding: 10px;
+    padding: 8px;
     background: var(--bg);
     color: var(--text);
-    font: 13px/1.4 Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    font: 12.5px/1.4 Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   }
   .card {
-    max-width: 1020px;
+    max-width: 1060px;
     margin: 0 auto;
     background: var(--surface);
     border: 1px solid var(--border);
     border-radius: 14px;
     overflow: hidden;
-    box-shadow: 0 12px 32px rgba(2, 6, 23, 0.24);
+    box-shadow: 0 14px 36px rgba(2, 6, 23, 0.28);
   }
+
   /* Header */
   .top {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    align-items: center;
-    gap: 12px;
-    padding: 14px 18px 12px;
+    display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+    gap: 10px; padding: 13px 16px 11px;
     background: linear-gradient(135deg, var(--surface) 0%, var(--surface-2) 100%);
     border-bottom: 1px solid var(--border);
   }
   .id-block { display: flex; flex-direction: column; gap: 3px; }
-  .eyebrow-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .eyebrow-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
   .sym-badge {
-    font-size: 11px; font-weight: 800; letter-spacing: 0.06em;
+    font-size: 11px; font-weight: 800; letter-spacing: 0.05em;
     padding: 2px 8px; border-radius: 6px;
     background: var(--accent-soft); color: var(--accent);
-    border: 1px solid rgba(99, 102, 241, 0.28);
+    border: 1px solid rgba(99, 102, 241, 0.30);
   }
-  .exch-tag { font-size: 11px; color: var(--muted); font-weight: 600; }
-  .live-dot {
+  .exch-pills { display: inline-flex; gap: 2px; background: var(--surface-3); padding: 2px; border-radius: 6px; border: 1px solid var(--border); }
+  .exch-pill {
+    font-size: 10px; font-weight: 800; padding: 1px 6px; border-radius: 4px;
+    border: 0; background: transparent; color: var(--muted); cursor: pointer;
+  }
+  .exch-pill.active { background: var(--text); color: var(--surface); }
+  .exch-pill:disabled { opacity: 0.4; cursor: default; }
+  .sub-tag { font-size: 11px; color: var(--muted); font-weight: 500; }
+  .src-dot {
     display: inline-flex; align-items: center; gap: 5px;
-    font-size: 11px; font-weight: 600; color: var(--bull);
+    font-size: 10.5px; font-weight: 700; color: var(--amber);
   }
-  .live-dot::before {
+  .src-dot.live { color: var(--bull); }
+  .src-dot::before {
     content: ""; width: 6px; height: 6px; border-radius: 50%;
-    background: var(--bull); box-shadow: 0 0 8px var(--bull);
+    background: currentColor; box-shadow: 0 0 7px currentColor;
   }
-  .title { margin: 0; font-size: 17px; font-weight: 700; letter-spacing: -0.01em; }
-  .price-block { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
-  .price-big { font-size: 26px; font-weight: 800; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+  .title { margin: 0; font-size: 16.5px; font-weight: 700; letter-spacing: -0.01em; }
+  .price-block { display: flex; align-items: baseline; gap: 9px; flex-wrap: wrap; }
+  .price-big { font-size: 25px; font-weight: 800; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
   .delta-pill {
-    font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 999px;
+    font-size: 11.5px; font-weight: 700; padding: 3px 9px; border-radius: 999px;
     font-variant-numeric: tabular-nums;
   }
   .delta-pill.up { background: var(--bull-soft); color: var(--bull); }
   .delta-pill.dn { background: var(--bear-soft); color: var(--bear); }
 
-  /* Controls toolbar */
+  /* Toolbar */
   .toolbar {
     display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
-    gap: 8px; padding: 9px 18px;
-    background: var(--surface);
-    border-bottom: 1px solid var(--border);
+    gap: 6px; padding: 8px 16px;
+    background: var(--surface); border-bottom: 1px solid var(--border);
   }
   .pill-group {
-    display: inline-flex; gap: 3px; padding: 3px;
-    background: var(--surface-2); border: 1px solid var(--border); border-radius: 9px;
+    display: inline-flex; gap: 2px; padding: 2px;
+    background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px;
   }
   .pill {
     border: 0; background: transparent; color: var(--muted);
-    padding: 4px 10px; border-radius: 6px; font-size: 12px; font-weight: 600;
-    cursor: pointer; transition: all 0.14s ease;
+    padding: 3px 8px; border-radius: 6px; font-size: 11.5px; font-weight: 700;
+    cursor: pointer; transition: all 0.12s ease;
   }
   .pill:hover:not(:disabled) { color: var(--text); }
-  .pill.active {
-    background: var(--accent); color: #fff;
-    box-shadow: 0 2px 6px rgba(99, 102, 241, 0.35);
-  }
+  .pill.active { background: var(--accent); color: #fff; box-shadow: 0 2px 6px rgba(99, 102, 241, 0.35); }
   .pill:disabled { opacity: 0.35; cursor: not-allowed; }
-  .tool-right { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .tool-right { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; }
   .tbtn {
     border: 1px solid var(--border); background: var(--surface-2); color: var(--muted);
-    padding: 4px 9px; border-radius: 7px; font-size: 11px; font-weight: 700;
-    cursor: pointer; transition: all 0.14s ease;
+    padding: 3px 8px; border-radius: 6px; font-size: 10.5px; font-weight: 700;
+    cursor: pointer; transition: all 0.12s ease;
   }
   .tbtn:hover { color: var(--text); border-color: var(--muted); }
-  .tbtn.on { color: var(--bull); border-color: var(--bull); background: var(--bull-soft); }
+  .tbtn.on-sr { color: var(--bull); border-color: var(--bull); background: var(--bull-soft); }
+  .tbtn.on-sma { color: var(--amber); border-color: var(--amber); background: rgba(245, 158, 11, 0.14); }
+  .tbtn.on-ema { color: var(--sky); border-color: var(--sky); background: rgba(56, 189, 248, 0.14); }
+  .tbtn.on-bb { color: var(--violet); border-color: var(--violet); background: rgba(167, 139, 250, 0.14); }
+  .tbtn.on-vol { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
 
-  /* Crosshair OHLCV strip */
+  /* Live OHLCV + Indicator legend bar */
   .ohlc-bar {
-    display: flex; flex-wrap: wrap; align-items: center; gap: 12px;
-    padding: 6px 18px; font-size: 11.5px; color: var(--muted);
+    display: flex; flex-wrap: wrap; align-items: center; gap: 11px;
+    padding: 5px 16px; font-size: 11px; color: var(--muted);
     font-variant-numeric: tabular-nums;
     border-bottom: 1px solid var(--border);
     background: var(--surface);
@@ -150,9 +161,11 @@
   .ohlc-bar b { color: var(--text); font-weight: 700; }
   .ohlc-bar .up { color: var(--bull); font-weight: 700; }
   .ohlc-bar .dn { color: var(--bear); font-weight: 700; }
+  .ohlc-bar .sma { color: var(--amber); font-weight: 700; }
+  .ohlc-bar .ema { color: var(--sky); font-weight: 700; }
 
   /* Chart viewport */
-  .chart-wrap { position: relative; width: 100%; height: 360px; background: var(--surface); }
+  .chart-wrap { position: relative; width: 100%; height: 340px; background: var(--surface); }
   #chart { width: 100%; height: 100%; }
   .empty-note {
     position: absolute; inset: 0; display: none;
@@ -160,27 +173,59 @@
     color: var(--muted); font-size: 13px; background: var(--surface); z-index: 5;
   }
 
-  /* Integrated S/R compact strip */
-  .sr-strip {
-    display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
-    padding: 9px 18px; background: var(--surface-2);
+  /* Premium Telemetry Grid: Volatility + Order Flow (Buy/Sell) + Exchange */
+  .pulse-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
+    gap: 8px;
+    padding: 10px 16px;
+    background: var(--surface-2);
     border-top: 1px solid var(--border);
   }
-  .sr-title { font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; margin-right: 4px; }
+  .pulse-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 8px 11px;
+    display: flex; flex-direction: column; gap: 4px;
+  }
+  .p-label {
+    font-size: 10px; font-weight: 700; text-transform: uppercase;
+    letter-spacing: 0.05em; color: var(--muted);
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  .p-val { font-size: 15px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .p-sub { font-size: 10.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .flow-bar {
+    height: 7px; border-radius: 999px; overflow: hidden;
+    display: flex; background: var(--bear-soft); margin-top: 2px;
+  }
+  .flow-buy { background: var(--bull); height: 100%; transition: width 0.25s ease; }
+  .flow-sell { background: var(--bear); height: 100%; transition: width 0.25s ease; }
+  .flow-nums { display: flex; justify-content: space-between; font-size: 10.5px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .flow-nums .up { color: var(--bull); }
+  .flow-nums .dn { color: var(--bear); }
+
+  /* Integrated S/R chips strip */
+  .sr-strip {
+    display: flex; flex-wrap: wrap; gap: 6px; align-items: center;
+    padding: 8px 16px; background: var(--surface);
+    border-top: 1px solid var(--border);
+  }
+  .sr-title { font-size: 10px; font-weight: 800; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; margin-right: 4px; }
   .sr-chip {
-    display: inline-flex; align-items: center; gap: 6px;
-    font-size: 11.5px; font-weight: 600; padding: 3px 9px; border-radius: 7px;
+    display: inline-flex; align-items: center; gap: 5px;
+    font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 6px;
     font-variant-numeric: tabular-nums;
   }
   .sr-chip.sup { background: var(--bull-soft); color: var(--bull); border: 1px solid rgba(0, 200, 150, 0.28); }
   .sr-chip.res { background: var(--bear-soft); color: var(--bear); border: 1px solid rgba(240, 82, 82, 0.28); }
-  .sr-dist { opacity: 0.85; font-size: 10.5px; }
+  .sr-dist { opacity: 0.85; font-size: 10px; }
 
-  /* Footer */
   .ftr {
     display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px;
-    padding: 7px 18px; font-size: 10.5px; color: var(--muted);
-    border-top: 1px solid var(--border);
+    padding: 7px 16px; font-size: 10px; color: var(--muted);
+    border-top: 1px solid var(--border); background: var(--surface-2);
   }
 </style>
 </head>
@@ -190,8 +235,12 @@
     <div class="id-block">
       <div class="eyebrow-row">
         <span class="sym-badge" id="sym-badge">NSE</span>
-        <span class="exch-tag" id="sector-tag">ATLAS Trading View</span>
-        <span class="live-dot" id="source-tag">Real OHLCV</span>
+        <div class="exch-pills" id="exch-pills">
+          <button class="exch-pill active" type="button" data-exch="NSE">NSE</button>
+          <button class="exch-pill" type="button" data-exch="BSE">BSE</button>
+        </div>
+        <span class="src-dot" id="source-tag">Delayed OHLCV</span>
+        <span class="sub-tag" id="sector-tag"></span>
       </div>
       <h1 class="title" id="title">Stock Chart</h1>
     </div>
@@ -207,24 +256,54 @@
       <div class="pill-group">
         <button class="pill active" id="btn-area" type="button">Area</button>
         <button class="pill" id="btn-candle" type="button">Candles</button>
+        <button class="pill" id="btn-line" type="button">Line</button>
       </div>
-      <button class="tbtn on" id="btn-sr" type="button">S/R Lines</button>
-      <button class="tbtn on" id="btn-vol" type="button">Vol</button>
+      <button class="tbtn on-sma" id="btn-sma" type="button">SMA20</button>
+      <button class="tbtn" id="btn-ema" type="button">EMA50</button>
+      <button class="tbtn" id="btn-bb" type="button">BB</button>
+      <button class="tbtn on-sr" id="btn-sr" type="button">S/R</button>
+      <button class="tbtn on-vol" id="btn-vol" type="button">Vol</button>
+      <button class="tbtn" id="btn-fit" type="button">Fit</button>
       <button class="tbtn" id="btn-theme" type="button">Light</button>
     </div>
   </div>
 
-  <div class="ohlc-bar" id="ohlc-bar">Hover chart to inspect OHLCV</div>
+  <div class="ohlc-bar" id="ohlc-bar">Hover chart to inspect OHLCV & indicators</div>
 
   <div class="chart-wrap">
     <div id="chart"></div>
     <div class="empty-note" id="empty-note">No verified bars for this timeframe.</div>
   </div>
 
+  <!-- Volatility, RSI, Exchange & Buy/Sell Order-Flow Telemetry -->
+  <div class="pulse-grid">
+    <div class="pulse-card">
+      <div class="p-label"><span>Volatility (Ann.)</span><span id="vol-badge">HV</span></div>
+      <div class="p-val" id="vol-val">—</div>
+      <div class="p-sub" id="atr-sub">ATR(14): — · Range: —</div>
+    </div>
+    <div class="pulse-card">
+      <div class="p-label"><span>Momentum · RSI(14)</span><span id="rsi-tag">—</span></div>
+      <div class="p-val" id="rsi-val">—</div>
+      <div class="p-sub" id="bb-sub">BB(20,2): —</div>
+    </div>
+    <div class="pulse-card">
+      <div class="p-label"><span>Buy / Sell Flow (bar vol)</span><span id="flow-note">Proxy</span></div>
+      <div class="flow-nums"><span class="up" id="buy-pct">Buy —</span><span class="dn" id="sell-pct">Sell —</span></div>
+      <div class="flow-bar"><div class="flow-buy" id="flow-buy" style="width:50%"></div><div class="flow-sell" id="flow-sell" style="width:50%"></div></div>
+      <div class="p-sub" id="flow-sub">Up-bar vs down-bar volume</div>
+    </div>
+    <div class="pulse-card">
+      <div class="p-label"><span>Buy/s · Sell/s Tape</span><span id="exch-status">Exchange</span></div>
+      <div class="p-val" id="tps-val" style="font-size:13px">—</div>
+      <div class="p-sub" id="tps-sub">Connect Kite/NSE live feed for tick/sec</div>
+    </div>
+  </div>
+
   <div class="sr-strip" id="sr-strip"></div>
 
   <div class="ftr">
-    <span><strong>Research only</strong> · TradingView Lightweight Charts™ (Apache-2.0) · No image/PDF export</span>
+    <span><strong>Research only</strong> · TradingView Lightweight Charts™ (Apache-2.0) · No image/PDF export · Per-second counts require live broker feed</span>
     <span id="meta"></span>
   </div>
 </div>
@@ -238,9 +317,14 @@
   const seriesMap = payload.series || {};
   const supports = payload.supports || [];
   const resistances = payload.resistances || [];
+  const orderFlow = payload.order_flow || null;
+  const exchanges = payload.exchanges || ["NSE"];
 
   let activeTf = payload.default_tf || "1Y";
-  let chartStyle = "area"; // "area" | "candles"
+  let chartStyle = "area"; // "area" | "candles" | "line"
+  let showSMA = true;
+  let showEMA = false;
+  let showBB = false;
   let showSR = true;
   let showVol = true;
   let theme = "dark";
@@ -251,12 +335,23 @@
   document.getElementById("btn-theme").textContent = theme === "dark" ? "Light" : "Dark";
 
   document.getElementById("sym-badge").textContent = payload.symbol || "NSE";
-  document.getElementById("sector-tag").textContent = payload.subtitle || "OHLCV + Support & Resistance";
-  document.getElementById("source-tag").textContent = payload.source || "Real OHLCV";
+  document.getElementById("sector-tag").textContent = payload.subtitle || "";
+  const srcEl = document.getElementById("source-tag");
+  srcEl.textContent = payload.source || "Delayed OHLCV";
+  if (orderFlow && orderFlow.live) srcEl.classList.add("live");
   document.getElementById("title").textContent = payload.title || payload.symbol || "Stock";
   document.getElementById("meta").textContent =
     (payload.as_of ? "As of " + payload.as_of : "") +
     (payload.synthetic ? " · Synthetic" : "");
+
+  // Exchange pills (reflect verified exchange availability only)
+  const primaryExch = (payload.symbol || "NSE:").startsWith("BSE:") ? "BSE" : "NSE";
+  document.querySelectorAll(".exch-pill").forEach((btn) => {
+    const ex = btn.dataset.exch;
+    btn.classList.toggle("active", ex === primaryExch);
+    btn.disabled = !exchanges.includes(ex);
+    btn.title = exchanges.includes(ex) ? `${ex} data available` : `${ex} feed not connected`;
+  });
 
   const fmtINR = (v) => Number.isFinite(v) ? "₹" + v.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "—";
   const fmtVol = (v) => {
@@ -267,10 +362,87 @@
     return String(Math.round(v));
   };
   const fmtPct = (v) => Number.isFinite(v) ? (v >= 0 ? "+" : "") + v.toFixed(2) + "%" : "—";
-
   const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
-  // Build timeframe pills
+  // Pure JS indicator helpers (computed directly from real active timeframe bars)
+  function calcSMA(bars, n) {
+    const out = [];
+    let sum = 0;
+    for (let i = 0; i < bars.length; i++) {
+      sum += bars[i].close;
+      if (i >= n) sum -= bars[i - n].close;
+      if (i >= n - 1) out.push({ time: bars[i].time, value: sum / n });
+    }
+    return out;
+  }
+  function calcEMA(bars, n) {
+    if (bars.length < n) return [];
+    const k = 2 / (n + 1);
+    let ema = 0;
+    for (let i = 0; i < n; i++) ema += bars[i].close;
+    ema /= n;
+    const out = [{ time: bars[n - 1].time, value: ema }];
+    for (let i = n; i < bars.length; i++) {
+      ema = bars[i].close * k + ema * (1 - k);
+      out.push({ time: bars[i].time, value: ema });
+    }
+    return out;
+  }
+  function calcBB(bars, n = 20, mult = 2) {
+    const upper = [], lower = [];
+    for (let i = n - 1; i < bars.length; i++) {
+      let sum = 0;
+      for (let j = i - n + 1; j <= i; j++) sum += bars[j].close;
+      const mean = sum / n;
+      let v = 0;
+      for (let j = i - n + 1; j <= i; j++) { const d = bars[j].close - mean; v += d * d; }
+      const sd = Math.sqrt(v / n);
+      upper.push({ time: bars[i].time, value: mean + mult * sd });
+      lower.push({ time: bars[i].time, value: Math.max(0.01, mean - mult * sd) });
+    }
+    return { upper, lower };
+  }
+  function calcRSI(bars, n = 14) {
+    if (bars.length <= n) return NaN;
+    let gains = 0, losses = 0;
+    for (let i = 1; i <= n; i++) {
+      const d = bars[i].close - bars[i - 1].close;
+      if (d > 0) gains += d; else losses -= d;
+    }
+    let avgG = gains / n, avgL = losses / n;
+    for (let i = n + 1; i < bars.length; i++) {
+      const d = bars[i].close - bars[i - 1].close;
+      avgG = (avgG * (n - 1) + Math.max(0, d)) / n;
+      avgL = (avgL * (n - 1) + Math.max(0, -d)) / n;
+    }
+    if (avgL === 0) return avgG === 0 ? 50 : 100;
+    return 100 - 100 / (1 + avgG / avgL);
+  }
+  function calcATR(bars, n = 14) {
+    if (bars.length <= n) return NaN;
+    const trs = [];
+    for (let i = 1; i < bars.length; i++) {
+      const h = bars[i].high, l = bars[i].low, pc = bars[i - 1].close;
+      trs.push(Math.max(h - l, Math.abs(h - pc), Math.abs(l - pc)));
+    }
+    let atr = trs.slice(0, n).reduce((a, b) => a + b, 0) / n;
+    for (let i = n; i < trs.length; i++) atr = (atr * (n - 1) + trs[i]) / n;
+    return atr;
+  }
+  function calcAnnVol(bars, tf) {
+    if (bars.length < 3) return NaN;
+    const rets = [];
+    for (let i = 1; i < bars.length; i++) {
+      if (bars[i - 1].close > 0) rets.push(Math.log(bars[i].close / bars[i - 1].close));
+    }
+    if (rets.length < 2) return NaN;
+    const m = rets.reduce((a, b) => a + b, 0) / rets.length;
+    const varSum = rets.reduce((a, r) => a + (r - m) * (r - m), 0) / (rets.length - 1);
+    const annFactor = tf === "3Y" || tf === "5Y" ? 52 : tf === "5D" ? 252 * 25 : tf === "1D" ? 252 * 75 : 252;
+    return Math.sqrt(varSum * annFactor) * 100;
+  }
+
+  // Timeframe pills
   const tfGroup = document.getElementById("tf-group");
   function renderTfButtons() {
     tfGroup.innerHTML = "";
@@ -291,7 +463,7 @@
     });
   }
 
-  // Create Lightweight Charts instance
+  // Create chart
   const container = document.getElementById("chart");
   const chart = LightweightCharts.createChart(container, {
     layout: {
@@ -300,33 +472,20 @@
       fontSize: 11,
       fontFamily: "Inter, ui-sans-serif, system-ui, -apple-system, sans-serif",
     },
-    grid: {
-      vertLines: { color: css("--grid") },
-      horzLines: { color: css("--grid") },
-    },
+    grid: { vertLines: { color: css("--grid") }, horzLines: { color: css("--grid") } },
     crosshair: {
       mode: LightweightCharts.CrosshairMode.Normal,
       vertLine: { color: css("--crosshair"), width: 1, style: 2, labelBackgroundColor: css("--accent") },
       horzLine: { color: css("--crosshair"), width: 1, style: 2, labelBackgroundColor: css("--accent") },
     },
-    rightPriceScale: {
-      borderColor: css("--border"),
-      scaleMargins: { top: 0.12, bottom: 0.24 },
-    },
-    timeScale: {
-      borderColor: css("--border"),
-      timeVisible: true,
-      secondsVisible: false,
-      rightOffset: 4,
-    },
+    rightPriceScale: { borderColor: css("--border"), scaleMargins: { top: 0.12, bottom: 0.22 } },
+    timeScale: { borderColor: css("--border"), timeVisible: true, secondsVisible: false, rightOffset: 4 },
     handleScroll: { mouseWheel: true, pressedMouseMove: true, horzTouchDrag: true, vertTouchDrag: false },
     handleScale: { axisPressedMouseMove: true, mouseWheel: true, pinch: true },
   });
 
-  let priceSeries = null;
-  let volSeries = null;
-  let priceLines = [];
-  let currentBars = [];
+  let priceSeries = null, volSeries = null, smaSeries = null, emaSeries = null, bbUp = null, bbLo = null;
+  let priceLines = [], currentBars = [], smaMap = new Map(), emaMap = new Map();
 
   function applyChartTheme() {
     chart.applyOptions({
@@ -341,44 +500,86 @@
     });
   }
 
-  function clearPriceLines() {
-    if (priceSeries) {
-      priceLines.forEach((pl) => {
-        try { priceSeries.removePriceLine(pl); } catch (_) {}
-      });
-    }
+  function clearAllSeries() {
+    [priceSeries, volSeries, smaSeries, emaSeries, bbUp, bbLo].forEach((s) => {
+      if (s) { try { chart.removeSeries(s); } catch (_) {} }
+    });
+    priceSeries = volSeries = smaSeries = emaSeries = bbUp = bbLo = null;
     priceLines = [];
   }
 
   function drawSRLines() {
-    clearPriceLines();
+    if (priceSeries) priceLines.forEach((pl) => { try { priceSeries.removePriceLine(pl); } catch (_) {} });
+    priceLines = [];
     if (!showSR || !priceSeries) return;
     supports.forEach((s) => {
       priceLines.push(priceSeries.createPriceLine({
-        price: Number(s.price),
-        color: css("--bull"),
-        lineWidth: 1,
-        lineStyle: LightweightCharts.LineStyle.Dashed,
-        axisLabelVisible: true,
-        title: s.label || "S",
+        price: Number(s.price), color: css("--bull"), lineWidth: 1,
+        lineStyle: LightweightCharts.LineStyle.Dashed, axisLabelVisible: true, title: s.label || "S",
       }));
     });
     resistances.forEach((r) => {
       priceLines.push(priceSeries.createPriceLine({
-        price: Number(r.price),
-        color: css("--bear"),
-        lineWidth: 1,
-        lineStyle: LightweightCharts.LineStyle.Dashed,
-        axisLabelVisible: true,
-        title: r.label || "R",
+        price: Number(r.price), color: css("--bear"), lineWidth: 1,
+        lineStyle: LightweightCharts.LineStyle.Dashed, axisLabelVisible: true, title: r.label || "R",
       }));
     });
   }
 
+  function renderPulse(bars) {
+    if (!bars.length) return;
+    const last = bars[bars.length - 1];
+    const annVol = calcAnnVol(bars, activeTf);
+    const atr = calcATR(bars, 14);
+    const rsi = calcRSI(bars, 14);
+    const bb = calcBB(bars, 20, 2);
+
+    document.getElementById("vol-val").textContent = Number.isFinite(annVol) ? annVol.toFixed(1) + "%" : "—";
+    document.getElementById("vol-badge").textContent = Number.isFinite(annVol) ? (annVol > 45 ? "HIGH" : annVol > 25 ? "MOD" : "LOW") : "—";
+    const lo = Math.min(...bars.map((b) => b.low));
+    const hi = Math.max(...bars.map((b) => b.high));
+    document.getElementById("atr-sub").textContent =
+      `ATR(14): ${Number.isFinite(atr) ? fmtINR(atr) : "—"} · ${activeTf}: ${fmtINR(lo)}–${fmtINR(hi)}`;
+
+    document.getElementById("rsi-val").textContent = Number.isFinite(rsi) ? rsi.toFixed(1) : "—";
+    const rsiTag = document.getElementById("rsi-tag");
+    rsiTag.textContent = Number.isFinite(rsi) ? (rsi >= 70 ? "OVERBOUGHT" : rsi <= 30 ? "OVERSOLD" : "NEUTRAL") : "—";
+    rsiTag.style.color = Number.isFinite(rsi) ? (rsi >= 70 ? css("--bear") : rsi <= 30 ? css("--bull") : css("--muted")) : css("--muted");
+    if (bb.upper.length) {
+      document.getElementById("bb-sub").textContent = `BB(20,2): ${fmtINR(bb.lower[bb.lower.length - 1].value)} – ${fmtINR(bb.upper[bb.upper.length - 1].value)}`;
+    } else {
+      document.getElementById("bb-sub").textContent = "BB(20,2): need ≥20 bars";
+    }
+
+    // Real Up-Bar vs Down-Bar volume proxy (explicitly labeled, never fabricated live ticks)
+    let buyVol = 0, sellVol = 0;
+    bars.forEach((b) => {
+      const v = Number(b.volume || 0);
+      if (b.close >= b.open) buyVol += v; else sellVol += v;
+    });
+    const totalV = buyVol + sellVol;
+    const bPct = totalV > 0 ? (buyVol / totalV) * 100 : 50;
+    const sPct = 100 - bPct;
+    document.getElementById("buy-pct").textContent = `Up ${bPct.toFixed(0)}% (${fmtVol(buyVol)})`;
+    document.getElementById("sell-pct").textContent = `Dn ${sPct.toFixed(0)}% (${fmtVol(sellVol)})`;
+    document.getElementById("flow-buy").style.width = bPct.toFixed(1) + "%";
+    document.getElementById("flow-sell").style.width = sPct.toFixed(1) + "%";
+    document.getElementById("flow-sub").textContent = `Real ${activeTf} bar-direction volume (not tick tape)`;
+
+    // Per-second buyer/seller count: honest slot!
+    document.getElementById("exch-status").textContent = primaryExch + (orderFlow && orderFlow.live ? " LIVE" : " DELAYED");
+    if (orderFlow && orderFlow.live && Number.isFinite(orderFlow.buy_per_sec) && Number.isFinite(orderFlow.sell_per_sec)) {
+      document.getElementById("tps-val").textContent = `Buy ${orderFlow.buy_per_sec}/s · Sell ${orderFlow.sell_per_sec}/s`;
+      document.getElementById("tps-sub").textContent = orderFlow.as_of ? `Live feed · ${orderFlow.as_of}` : "Authorized broker tick feed";
+    } else {
+      document.getElementById("tps-val").textContent = "Live feed not connected";
+      document.getElementById("tps-sub").textContent = "Per-second buyers/sellers require Kite/NSE WebSocket";
+    }
+  }
+
   function renderHeader(bars) {
     if (!bars.length) return;
-    const first = bars[0];
-    const last = bars[bars.length - 1];
+    const first = bars[0], last = bars[bars.length - 1];
     const chg = last.close - first.open;
     const pct = first.open > 0 ? (chg / first.open) * 100 : 0;
     const up = chg >= 0;
@@ -386,9 +587,8 @@
     const pill = document.getElementById("delta-pill");
     pill.textContent = `${up ? "▲" : "▼"} ${chg >= 0 ? "+" : ""}${chg.toFixed(2)} (${fmtPct(pct)}) · ${activeTf}`;
     pill.className = "delta-pill " + (up ? "up" : "dn");
-    updateOhlcBar(last, null);
+    updateOhlcBar(last, last.volume);
 
-    // Render compact S/R chips bar below chart
     const cur = payload.current_price ?? last.close;
     const strip = document.getElementById("sr-strip");
     strip.innerHTML = `<span class="sr-title">Key Levels</span>`;
@@ -416,7 +616,8 @@
     const tStr = typeof bar.time === "number"
       ? new Date(bar.time * 1000).toLocaleString("en-IN", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })
       : String(bar.time);
-    const vVal = vol ?? bar.volume;
+    const sVal = smaMap.get(bar.time);
+    const eVal = emaMap.get(bar.time);
     document.getElementById("ohlc-bar").innerHTML =
       `<span>${tStr}</span>` +
       `<span>O <b>${fmtINR(bar.open)}</b></span>` +
@@ -424,16 +625,15 @@
       `<span>L <b>${fmtINR(bar.low)}</b></span>` +
       `<span>C <b>${fmtINR(bar.close)}</b></span>` +
       `<span class="${cls}">${fmtPct(pct)}</span>` +
-      (Number.isFinite(vVal) ? `<span>Vol <b>${fmtVol(vVal)}</b></span>` : "");
+      (Number.isFinite(vol) ? `<span>Vol <b>${fmtVol(vol)}</b></span>` : "") +
+      (showSMA && Number.isFinite(sVal) ? `<span class="sma">SMA20 ${fmtINR(sVal)}</span>` : "") +
+      (showEMA && Number.isFinite(eVal) ? `<span class="ema">EMA50 ${fmtINR(eVal)}</span>` : "");
   }
 
   function loadSeries() {
     currentBars = seriesMap[activeTf] || [];
     const empty = document.getElementById("empty-note");
-    if (priceSeries) { chart.removeSeries(priceSeries); priceSeries = null; }
-    if (volSeries) { chart.removeSeries(volSeries); volSeries = null; }
-    priceLines = [];
-
+    clearAllSeries();
     if (!currentBars.length) {
       empty.style.display = "flex";
       return;
@@ -449,73 +649,102 @@
         lineWidth: 2,
         priceLineColor: up ? css("--bull") : css("--bear"),
         lastValueVisible: true,
-        crosshairMarkerVisible: true,
         crosshairMarkerRadius: 4,
+      });
+      priceSeries.setData(currentBars.map((b) => ({ time: b.time, value: b.close })));
+    } else if (chartStyle === "line") {
+      priceSeries = chart.addLineSeries({
+        color: up ? css("--bull") : css("--bear"),
+        lineWidth: 2,
+        priceLineColor: up ? css("--bull") : css("--bear"),
       });
       priceSeries.setData(currentBars.map((b) => ({ time: b.time, value: b.close })));
     } else {
       priceSeries = chart.addCandlestickSeries({
-        upColor: css("--bull"),
-        downColor: css("--bear"),
-        borderVisible: false,
-        wickUpColor: css("--bull"),
-        wickDownColor: css("--bear"),
+        upColor: css("--bull"), downColor: css("--bear"),
+        borderVisible: false, wickUpColor: css("--bull"), wickDownColor: css("--bear"),
       });
       priceSeries.setData(currentBars.map((b) => ({
         time: b.time, open: b.open, high: b.high, low: b.low, close: b.close,
       })));
     }
 
-    if (showVol) {
-      volSeries = chart.addHistogramSeries({
-        priceFormat: { type: "volume" },
-        priceScaleId: "",
+    const smaPts = calcSMA(currentBars, 20);
+    smaMap = new Map(smaPts.map((p) => [p.time, p.value]));
+    if (showSMA && smaPts.length) {
+      smaSeries = chart.addLineSeries({
+        color: css("--amber"), lineWidth: 1.4, lineStyle: LightweightCharts.LineStyle.Dashed,
+        priceLineVisible: false, lastValueVisible: false,
       });
+      smaSeries.setData(smaPts);
+    }
+
+    const emaPts = calcEMA(currentBars, 50);
+    emaMap = new Map(emaPts.map((p) => [p.time, p.value]));
+    if (showEMA && emaPts.length) {
+      emaSeries = chart.addLineSeries({
+        color: css("--sky"), lineWidth: 1.5,
+        priceLineVisible: false, lastValueVisible: false,
+      });
+      emaSeries.setData(emaPts);
+    }
+
+    if (showBB) {
+      const bb = calcBB(currentBars, 20, 2);
+      if (bb.upper.length) {
+        bbUp = chart.addLineSeries({
+          color: css("--violet"), lineWidth: 1, lineStyle: LightweightCharts.LineStyle.Dotted,
+          priceLineVisible: false, lastValueVisible: false,
+        });
+        bbLo = chart.addLineSeries({
+          color: css("--violet"), lineWidth: 1, lineStyle: LightweightCharts.LineStyle.Dotted,
+          priceLineVisible: false, lastValueVisible: false,
+        });
+        bbUp.setData(bb.upper);
+        bbLo.setData(bb.lower);
+      }
+    }
+
+    if (showVol) {
+      volSeries = chart.addHistogramSeries({ priceFormat: { type: "volume" }, priceScaleId: "" });
       volSeries.priceScale().applyOptions({ scaleMargins: { top: 0.80, bottom: 0 } });
       volSeries.setData(currentBars.map((b) => ({
-        time: b.time,
-        value: Number(b.volume || 0),
+        time: b.time, value: Number(b.volume || 0),
         color: b.close >= b.open ? css("--vol-up") : css("--vol-dn"),
       })));
     }
 
     drawSRLines();
     renderHeader(currentBars);
+    renderPulse(currentBars);
     chart.timeScale().fitContent();
   }
 
   chart.subscribeCrosshairMove((param) => {
     if (!param.time || !currentBars.length) {
-      updateOhlcBar(currentBars[currentBars.length - 1], null);
+      updateOhlcBar(currentBars[currentBars.length - 1], currentBars[currentBars.length - 1]?.volume);
       return;
     }
     const bar = currentBars.find((b) => b.time === param.time);
     if (bar) updateOhlcBar(bar, bar.volume);
   });
 
-  // Buttons
-  document.getElementById("btn-area").onclick = () => {
-    chartStyle = "area";
-    document.getElementById("btn-area").classList.add("active");
-    document.getElementById("btn-candle").classList.remove("active");
+  function setStyle(style) {
+    chartStyle = style;
+    ["area", "candle", "line"].forEach((s) => {
+      document.getElementById("btn-" + s).classList.toggle("active", s === (style === "candles" ? "candle" : style));
+    });
     loadSeries();
-  };
-  document.getElementById("btn-candle").onclick = () => {
-    chartStyle = "candles";
-    document.getElementById("btn-candle").classList.add("active");
-    document.getElementById("btn-area").classList.remove("active");
-    loadSeries();
-  };
-  document.getElementById("btn-sr").onclick = (e) => {
-    showSR = !showSR;
-    e.currentTarget.classList.toggle("on", showSR);
-    drawSRLines();
-  };
-  document.getElementById("btn-vol").onclick = (e) => {
-    showVol = !showVol;
-    e.currentTarget.classList.toggle("on", showVol);
-    loadSeries();
-  };
+  }
+  document.getElementById("btn-area").onclick = () => setStyle("area");
+  document.getElementById("btn-candle").onclick = () => setStyle("candles");
+  document.getElementById("btn-line").onclick = () => setStyle("line");
+  document.getElementById("btn-sma").onclick = (e) => { showSMA = !showSMA; e.currentTarget.classList.toggle("on-sma", showSMA); loadSeries(); };
+  document.getElementById("btn-ema").onclick = (e) => { showEMA = !showEMA; e.currentTarget.classList.toggle("on-ema", showEMA); loadSeries(); };
+  document.getElementById("btn-bb").onclick = (e) => { showBB = !showBB; e.currentTarget.classList.toggle("on-bb", showBB); loadSeries(); };
+  document.getElementById("btn-sr").onclick = (e) => { showSR = !showSR; e.currentTarget.classList.toggle("on-sr", showSR); drawSRLines(); };
+  document.getElementById("btn-vol").onclick = (e) => { showVol = !showVol; e.currentTarget.classList.toggle("on-vol", showVol); loadSeries(); };
+  document.getElementById("btn-fit").onclick = () => chart.timeScale().fitContent();
   document.getElementById("btn-theme").onclick = (e) => {
     theme = theme === "dark" ? "light" : "dark";
     document.documentElement.setAttribute("data-theme", theme);

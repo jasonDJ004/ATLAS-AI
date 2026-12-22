@@ -394,6 +394,8 @@ def trading_chart(
     current_price=None,
     supports=None,
     resistances=None,
+    exchanges=None,
+    order_flow=None,
     default_tf="1Y",
     subtitle="",
     source="Real OHLCV",
@@ -403,6 +405,7 @@ def trading_chart(
     """Render a self-contained TradingView Lightweight Charts v4.2.3 view with Tickertape-style UI.
 
     Inlines the vendored Apache-2.0 library so it works offline inside sandboxed chat iframes.
+    Per-second buy/sell counts are only displayed when a verified live `order_flow` dict is passed.
     Static image/PDF formats remain strictly disabled.
     """
     _check_fmt(fmt)
@@ -455,6 +458,23 @@ def trading_chart(
     sup = _clean_levels(supports, "S")
     res = _clean_levels(resistances, "R")
 
+    default_exch = "BSE" if symbol.startswith("BSE:") else "NSE"
+    valid_exchanges = [
+        str(e).upper() for e in (exchanges or [default_exch]) if str(e).upper() in {"NSE", "BSE"}
+    ] or [default_exch]
+
+    clean_flow = None
+    if isinstance(order_flow, dict) and order_flow.get("live"):
+        bps = order_flow.get("buy_per_sec")
+        sps = order_flow.get("sell_per_sec")
+        if all(isinstance(v, (int, float)) and isfinite(v) and v >= 0 for v in (bps, sps)):
+            clean_flow = dict(
+                live=True,
+                buy_per_sec=round(float(bps), 2),
+                sell_per_sec=round(float(sps), 2),
+                as_of=str(order_flow.get("as_of") or day),
+            )
+
     chosen = default_tf if default_tf in TIMEFRAMES and clean_series[default_tf] else None
     if chosen is None:
         for tf in ("1Y", "6M", "1M", "5D", "1D", "3Y", "5Y"):
@@ -474,6 +494,8 @@ def trading_chart(
         engine="lightweight-charts-4.2.3",
         source=source,
         subtitle=subtitle,
+        exchanges=valid_exchanges,
+        order_flow=clean_flow,
         timeframes=list(TIMEFRAMES),
         default_tf=chosen,
         current_price=round(cur, 4) if cur is not None else None,
