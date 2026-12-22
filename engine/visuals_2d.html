@@ -1,0 +1,745 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>ATLAS Live 2D View</title>
+<style>
+  :root {
+    --bg: #f4f7fa;
+    --card: #ffffff;
+    --ink: #132232;
+    --muted: #5a6f82;
+    --border: #d9e2ea;
+    --accent: #0f766e;
+    --accent2: #2563eb;
+    --down: #b91c1c;
+    --down-bg: #fee2e2;
+    --up: #047857;
+    --up-bg: #d1fae5;
+    --mid-bg: #e2e8f0;
+    --grid: #e5edf3;
+    --badge-bg: #eaf1f6;
+    --tooltip-bg: #0f1f2e;
+    --tooltip-ink: #f8fafc;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0b1622;
+      --card: #112233;
+      --ink: #e6eef5;
+      --muted: #93a8ba;
+      --border: #253b50;
+      --accent: #2dd4bf;
+      --accent2: #60a5fa;
+      --down: #f87171;
+      --down-bg: #451a1a;
+      --up: #34d399;
+      --up-bg: #064e3b;
+      --mid-bg: #1e3246;
+      --grid: #1c3144;
+      --badge-bg: #1a2f42;
+      --tooltip-bg: #060f18;
+      --tooltip-ink: #f1f5f9;
+      color-scheme: dark;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 12px;
+    background: var(--bg);
+    color: var(--ink);
+    font: 13px/1.4 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  }
+  .shell {
+    max-width: 960px;
+    margin: 0 auto;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    overflow: hidden;
+  }
+  .hdr {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border);
+  }
+  .eyebrow {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    color: var(--accent);
+    text-transform: uppercase;
+  }
+  h1 {
+    margin: 2px 0 0;
+    font-size: 16px;
+    font-weight: 700;
+  }
+  .badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .badge {
+    font-size: 11px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--badge-bg);
+    color: var(--muted);
+    border: 1px solid var(--border);
+    white-space: nowrap;
+  }
+  .badge.warn {
+    color: #92400e;
+    background: #fef3c7;
+    border-color: #fde68a;
+  }
+  @media (prefers-color-scheme: dark) {
+    .badge.warn {
+      color: #fde68a;
+      background: #422c06;
+      border-color: #78350f;
+    }
+  }
+  .kpis {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+    gap: 8px;
+    padding: 10px 16px;
+    border-bottom: 1px solid var(--border);
+    background: var(--bg);
+  }
+  .kpi {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px 10px;
+  }
+  .kpi-label {
+    font-size: 11px;
+    color: var(--muted);
+  }
+  .kpi-val {
+    font-size: 14px;
+    font-weight: 700;
+    margin-top: 2px;
+  }
+  .kpi-sub {
+    font-size: 11px;
+    color: var(--muted);
+  }
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 16px;
+    border-bottom: 1px solid var(--border);
+  }
+  .btn {
+    border: 1px solid var(--border);
+    background: var(--card);
+    color: var(--ink);
+    padding: 4px 10px;
+    border-radius: 6px;
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .btn.active {
+    background: var(--accent);
+    color: #fff;
+    border-color: var(--accent);
+  }
+  @media (prefers-color-scheme: dark) {
+    .btn.active { color: #052e2b; font-weight: 600; }
+  }
+  .stage {
+    position: relative;
+    width: 100%;
+    height: 360px;
+    padding: 8px 12px;
+  }
+  canvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+  .tooltip {
+    position: absolute;
+    pointer-events: none;
+    display: none;
+    background: var(--tooltip-bg);
+    color: var(--tooltip-ink);
+    padding: 6px 9px;
+    border-radius: 6px;
+    font-size: 11px;
+    line-height: 1.35;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+    max-width: 240px;
+    z-index: 10;
+    white-space: pre-line;
+  }
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+    padding: 6px 16px 8px;
+    font-size: 11px;
+    color: var(--muted);
+  }
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .swatch {
+    width: 10px;
+    height: 10px;
+    border-radius: 2px;
+    display: inline-block;
+  }
+  .ftr {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 8px 16px;
+    border-top: 1px solid var(--border);
+    font-size: 11px;
+    color: var(--muted);
+  }
+</style>
+</head>
+<body>
+<div class="shell">
+  <div class="hdr">
+    <div>
+      <div class="eyebrow" id="eyebrow">ATLAS / LIVE 2D</div>
+      <h1 id="title">Interactive 2D Analysis</h1>
+    </div>
+    <div class="badges" id="badges"></div>
+  </div>
+  <div class="kpis" id="kpis"></div>
+  <div class="controls" id="controls"></div>
+  <div class="stage" id="stage">
+    <canvas id="plot"></canvas>
+    <div class="tooltip" id="tip"></div>
+  </div>
+  <div class="legend" id="legend"></div>
+  <div class="ftr">
+    <span><strong>Research only</strong> · Live in-chat 2D view (no image/PDF export)</span>
+    <span id="meta"></span>
+  </div>
+</div>
+
+<script type="application/json" id="atlas-2d-data">__ATLAS_2D_DATA__</script>
+<script>
+(() => {
+  const rawEl = document.getElementById("atlas-2d-data");
+  let payload;
+  try {
+    payload = JSON.parse(rawEl.textContent);
+  } catch (e) {
+    document.getElementById("title").textContent = "Invalid 2D payload";
+    return;
+  }
+
+  const kind = payload.kind || "generic";
+  const d = payload.data || {};
+  const eyebrows = {
+    valuation: "ATLAS / 2D VALUATION SENSITIVITY",
+    stress: "SENTINEL / 2D CRASH STRESS",
+    peers: "ORACLE / 2D PEER COMPARISON",
+    agents: "ATLAS · SENTINEL · ORACLE / 2D BENCHMARK",
+  };
+  document.getElementById("eyebrow").textContent = eyebrows[kind] || "ATLAS / LIVE 2D";
+  document.getElementById("title").textContent = payload.title || "ATLAS Live 2D View";
+  document.getElementById("meta").textContent =
+    (payload.as_of ? "As of " + payload.as_of : "") +
+    (payload.synthetic ? " · Synthetic fixture" : "");
+
+  const badges = document.getElementById("badges");
+  function addBadge(text, warn) {
+    const el = document.createElement("span");
+    el.className = "badge" + (warn ? " warn" : "");
+    el.textContent = text;
+    badges.appendChild(el);
+  }
+  addBadge("Interactive HTML5 2D");
+  if (payload.as_of) addBadge(payload.as_of);
+  if (payload.synthetic) addBadge("Synthetic", true);
+
+  const fmtINR = (v) => {
+    if (!Number.isFinite(v)) return "—";
+    const abs = Math.abs(v);
+    const sign = v < 0 ? "-" : "";
+    if (abs >= 1e7) return sign + "₹" + (abs / 1e7).toFixed(2) + " Cr";
+    if (abs >= 1e5) return sign + "₹" + (abs / 1e5).toFixed(2) + " L";
+    return sign + "₹" + abs.toLocaleString("en-IN", { maximumFractionDigits: 2 });
+  };
+  const fmtPct = (v) => Number.isFinite(v) ? (v >= 0 ? "+" : "") + v.toFixed(1) + "%" : "—";
+
+  const kpisEl = document.getElementById("kpis");
+  function setKpis(items) {
+    kpisEl.innerHTML = "";
+    items.forEach(({ label, value, sub }) => {
+      const box = document.createElement("div");
+      box.className = "kpi";
+      box.innerHTML =
+        `<div class="kpi-label"></div><div class="kpi-val"></div>` +
+        (sub ? `<div class="kpi-sub"></div>` : "");
+      box.children[0].textContent = label;
+      box.children[1].textContent = value;
+      if (sub) box.children[2].textContent = sub;
+      kpisEl.appendChild(box);
+    });
+  }
+
+  const legendEl = document.getElementById("legend");
+  function setLegend(items) {
+    legendEl.innerHTML = "";
+    items.forEach(({ label, color }) => {
+      const el = document.createElement("span");
+      el.className = "legend-item";
+      const sw = document.createElement("span");
+      sw.className = "swatch";
+      sw.style.background = color;
+      el.appendChild(sw);
+      el.appendChild(document.createTextNode(label));
+      legendEl.appendChild(el);
+    });
+  }
+
+  const css = () => {
+    const s = getComputedStyle(document.documentElement);
+    return {
+      ink: s.getPropertyValue("--ink").trim() || "#132232",
+      muted: s.getPropertyValue("--muted").trim() || "#5a6f82",
+      grid: s.getPropertyValue("--grid").trim() || "#e5edf3",
+      border: s.getPropertyValue("--border").trim() || "#d9e2ea",
+      accent: s.getPropertyValue("--accent").trim() || "#0f766e",
+      accent2: s.getPropertyValue("--accent2").trim() || "#2563eb",
+      up: s.getPropertyValue("--up").trim() || "#047857",
+      down: s.getPropertyValue("--down").trim() || "#b91c1c",
+      card: s.getPropertyValue("--card").trim() || "#fff",
+    };
+  };
+
+  let metricMode = 0; // toggled by controls
+  const controlsEl = document.getElementById("controls");
+  function setControls(buttons) {
+    controlsEl.innerHTML = "";
+    if (!buttons || !buttons.length) {
+      controlsEl.style.display = "none";
+      return;
+    }
+    controlsEl.style.display = "flex";
+    buttons.forEach((b, i) => {
+      const el = document.createElement("button");
+      el.className = "btn" + (i === metricMode ? " active" : "");
+      el.textContent = b;
+      el.onclick = () => {
+        metricMode = i;
+        setControls(buttons);
+        draw();
+      };
+      controlsEl.appendChild(el);
+    });
+  }
+
+  const stage = document.getElementById("stage");
+  const canvas = document.getElementById("plot");
+  const ctx = canvas.getContext("2d");
+  const tip = document.getElementById("tip");
+  let hitBoxes = [];
+
+  function draw() {
+    const c = css();
+    const rect = canvas.getBoundingClientRect();
+    const dpr = Math.max(1, window.devicePixelRatio || 1);
+    const W = Math.max(280, rect.width);
+    const H = Math.max(240, rect.height);
+    canvas.width = Math.round(W * dpr);
+    canvas.height = Math.round(H * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    hitBoxes = [];
+
+    if (kind === "valuation") drawValuation(W, H, c);
+    else if (kind === "stress") drawStress(W, H, c);
+    else if (kind === "peers") drawPeers(W, H, c);
+    else if (kind === "agents") drawAgents(W, H, c);
+    else {
+      ctx.fillStyle = c.muted;
+      ctx.font = "13px system-ui,sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("No supported 2D dataset", W / 2, H / 2);
+    }
+  }
+
+  function colorDelta(pct) {
+    const clamped = Math.max(-50, Math.min(50, pct)) / 50;
+    const isDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+    if (clamped >= 0) {
+      const a = 0.14 + 0.52 * clamped;
+      return isDark ? `rgba(16,185,129,${a.toFixed(2)})` : `rgba(5,150,105,${a.toFixed(2)})`;
+    }
+    const a = 0.14 + 0.52 * (-clamped);
+    return isDark ? `rgba(239,68,68,${a.toFixed(2)})` : `rgba(185,28,28,${a.toFixed(2)})`;
+  }
+
+  function drawValuation(W, H, c) {
+    const xs = d.x || d.eps_changes || [];
+    const ys = d.y || d.multiples || [];
+    const z = d.z || [];
+    const ref = Number(d.reference || 0);
+    const eps = Number(d.eps || 0);
+
+    setKpis([
+      { label: "Current Price", value: fmtINR(ref), sub: d.symbol || "" },
+      { label: "EPS Input", value: fmtINR(eps), sub: d.x_label || "EPS %" },
+      { label: "Low Case", value: z.length && z[0].length ? fmtINR(z[0][0]) : "—", sub: ys.length ? ys[0] + "× P/E" : "" },
+      { label: "High Case", value: z.length && z[z.length - 1].length ? fmtINR(z[z.length - 1][z[z.length - 1].length - 1]) : "—", sub: ys.length ? ys[ys.length - 1] + "× P/E" : "" },
+    ]);
+    setControls(["Implied Price (₹)", "% vs Current"]);
+    setLegend([
+      { label: "Below current price", color: "rgba(185,28,28,0.55)" },
+      { label: "Above current price", color: "rgba(5,150,105,0.55)" },
+    ]);
+
+    if (!xs.length || !ys.length || !z.length) return;
+    const pad = { l: 64, r: 20, t: 22, b: 40 };
+    const pw = W - pad.l - pad.r;
+    const ph = H - pad.t - pad.b;
+    const cols = xs.length, rows = ys.length;
+    const cw = pw / cols, ch = ph / rows;
+
+    for (let r = 0; r < rows; r++) {
+      const rr = rows - 1 - r;
+      for (let col = 0; col < cols; col++) {
+        const val = Number((z[r] && z[r][col]) || 0);
+        const pct = ref > 0 ? ((val - ref) / ref) * 100 : 0;
+        const x0 = pad.l + col * cw;
+        const y0 = pad.t + rr * ch;
+        ctx.fillStyle = colorDelta(pct);
+        ctx.fillRect(x0 + 1, y0 + 1, cw - 2, ch - 2);
+        ctx.strokeStyle = c.border;
+        ctx.strokeRect(x0 + 1, y0 + 1, cw - 2, ch - 2);
+
+        if (cw >= 52 && ch >= 26) {
+          ctx.fillStyle = c.ink;
+          ctx.font = "600 11px system-ui,sans-serif";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText(metricMode === 0 ? fmtINR(val) : fmtPct(pct), x0 + cw / 2, y0 + ch / 2);
+        }
+        hitBoxes.push({
+          x: x0, y: y0, w: cw, h: ch,
+          text: `${d.symbol || ""}\nEPS change: ${xs[col]}%\nMultiple: ${ys[r]}× P/E\nImplied: ${fmtINR(val)} (${fmtPct(pct)})`,
+        });
+      }
+      ctx.fillStyle = c.muted;
+      ctx.font = "11px system-ui,sans-serif";
+      ctx.textAlign = "right";
+      ctx.textBaseline = "middle";
+      ctx.fillText(ys[r] + "×", pad.l - 8, pad.t + (rows - 1 - r + 0.5) * ch);
+    }
+
+    ctx.textAlign = "center";
+    ctx.textBaseline = "top";
+    for (let col = 0; col < cols; col++) {
+      ctx.fillStyle = c.muted;
+      ctx.fillText((xs[col] >= 0 ? "+" : "") + xs[col] + "%", pad.l + (col + 0.5) * cw, pad.t + ph + 8);
+    }
+    ctx.fillStyle = c.ink;
+    ctx.font = "600 11px system-ui,sans-serif";
+    ctx.fillText(d.x_label || "EPS Change (%)", pad.l + pw / 2, H - 14);
+    ctx.save();
+    ctx.translate(16, pad.t + ph / 2);
+    ctx.rotate(-Math.PI / 2);
+    ctx.fillText(d.y_label || "P/E Multiple", 0, 0);
+    ctx.restore();
+  }
+
+  function drawStress(W, H, c) {
+    const xs = d.x || [];
+    const ys = d.y || [];
+    const z = d.z || [];
+    const ref = Number(d.reference || 0);
+    const worst = z.length && z[0].length ? Math.min(...z.flat()) : ref;
+    const worstPct = ref > 0 ? ((worst - ref) / ref) * 100 : 0;
+
+    setKpis([
+      { label: "Invested Baseline", value: fmtINR(ref), sub: "Cash held flat" },
+      { label: "Worst Grid Value", value: fmtINR(worst), sub: fmtPct(worstPct) },
+      { label: "Max Loss", value: fmtINR(worst - ref), sub: "Shock × exposure" },
+      { label: "Grid Points", value: String(xs.length * ys.length), sub: "2D crash heatmap" },
+    ]);
+    setControls(["Portfolio Value (₹)", "Drawdown %"]);
+    setLegend([
+      { label: "Severe loss", color: "rgba(185,28,28,0.6)" },
+      { label: "Near baseline", color: "rgba(185,28,28,0.16)" },
+    ]);
+
+    if (!xs.length || !ys.length || !z.length) return;
+    const pad = { l: 72, r: 20, t: 22, b: 40 };
+    const pw = W - pad.l - pad.r;
+    const ph = H - pad.t - pad.b;
+    const cols = xs.length, rows = ys.length;
+    const cw = pw / cols, ch = ph / rows;
+
+    for (let r = 0; r < rows; r++) {
+      const rr = rows - 1 - r;
+      for (let col = 0; col < cols; col++) {
+        const val = Number((z[r] && z[r][col]) || 0);
+        const pct = ref > 0 ? ((val - ref) / ref) * 100 : 0;
+        const x0 = pad.l + col * cw;
+        const y0 = pad.t + rr * ch;
+        ctx.fillStyle = colorDelta(pct * 1.4);
+        ctx.fillRect(x0 + 1, y0 + 1, cw - 2, ch - 2);
+        ctx.strokeStyle = c.border;
+        ctx.strokeRect(x0 + 1, y0 + 1, cw - 2, ch - 2);
+        if (cw >= 56 && ch >= 26) {
+          ctx.fillStyle = c.ink;
+          ctx.font = "600 10px system-ui,sans-serif";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText(metricMode === 0 ? fmtINR(val) : fmtPct(pct), x0 + cw / 2, y0 + ch / 2);
+        }
+        hitBoxes.push({
+          x: x0, y: y0, w: cw, h: ch,
+          text: `Shock: ${xs[col]}%\nExposure: ${ys[r]}%\nValue: ${fmtINR(val)}\nDelta: ${fmtINR(val - ref)} (${fmtPct(pct)})`,
+        });
+      }
+      ctx.fillStyle = c.muted;
+      ctx.font = "11px system-ui,sans-serif";
+      ctx.textAlign = "right";
+      ctx.textBaseline = "middle";
+      ctx.fillText(ys[r] + "%", pad.l - 8, pad.t + (rows - 1 - r + 0.5) * ch);
+    }
+    ctx.textAlign = "center";
+    ctx.textBaseline = "top";
+    for (let col = 0; col < cols; col++) {
+      ctx.fillStyle = c.muted;
+      ctx.fillText(xs[col] + "%", pad.l + (col + 0.5) * cw, pad.t + ph + 8);
+    }
+    ctx.fillStyle = c.ink;
+    ctx.font = "600 11px system-ui,sans-serif";
+    ctx.fillText(d.x_label || "Market Shock (%)", pad.l + pw / 2, H - 14);
+    ctx.save();
+    ctx.translate(16, pad.t + ph / 2);
+    ctx.rotate(-Math.PI / 2);
+    ctx.fillText(d.y_label || "Exposure (%)", 0, 0);
+    ctx.restore();
+  }
+
+  function drawPeers(W, H, c) {
+    const items = d.items || d.rows || [];
+    const metric = d.metric || "Metric";
+    const median = Number.isFinite(d.median) ? Number(d.median) : null;
+    const target = items.find((r) => r.role === "target" || r.is_target);
+
+    setKpis([
+      { label: "Target", value: target ? (target.symbol || target.name) : "—", sub: target && Number.isFinite(target.value) ? `${metric}: ${target.value}` : "" },
+      { label: "Direct-Peer Median", value: median !== null ? median.toFixed(2) : "—", sub: metric },
+      { label: "Compared Count", value: String(items.length), sub: "Target + peers" },
+    ]);
+    setControls([]);
+    setLegend([
+      { label: "Target", color: c.accent },
+      { label: "Direct Peer", color: c.accent2 },
+      ...(median !== null ? [{ label: `Median (${median.toFixed(2)})`, color: c.down }] : []),
+    ]);
+
+    if (!items.length) return;
+    const vals = items.map((r) => Number(r.value ?? r.pe ?? 0));
+    const maxV = Math.max(1e-6, ...vals, median || 0) * 1.18;
+    const pad = { l: 56, r: 20, t: 22, b: 48 };
+    const pw = W - pad.l - pad.r;
+    const ph = H - pad.t - pad.b;
+
+    drawYGrid(pad, pw, ph, maxV, c, (v) => v.toFixed(1));
+    const bw = Math.min(64, (pw / items.length) * 0.56);
+    items.forEach((it, i) => {
+      const v = vals[i];
+      const cx = pad.l + (i + 0.5) * (pw / items.length);
+      const bh = (Math.max(0, v) / maxV) * ph;
+      const y0 = pad.t + ph - bh;
+      const isT = it.role === "target" || it.is_target;
+      ctx.fillStyle = isT ? c.accent : c.accent2;
+      ctx.fillRect(cx - bw / 2, y0, bw, bh);
+
+      ctx.fillStyle = c.ink;
+      ctx.font = "600 11px system-ui,sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "bottom";
+      ctx.fillText(v.toFixed(2), cx, y0 - 4);
+
+      ctx.fillStyle = c.muted;
+      ctx.font = "11px system-ui,sans-serif";
+      ctx.textBaseline = "top";
+      ctx.fillText(it.label || it.symbol || it.name || "", cx, pad.t + ph + 8);
+
+      hitBoxes.push({
+        x: cx - bw / 2, y: y0, w: bw, h: Math.max(bh, 12),
+        text: `${it.name || it.symbol}\n${metric}: ${v.toFixed(2)}${median !== null ? `\nvs median: ${fmtPct(((v - median) / (median || 1)) * 100)}` : ""}`,
+      });
+    });
+
+    if (median !== null) {
+      const my = pad.t + ph - (median / maxV) * ph;
+      ctx.save();
+      ctx.strokeStyle = c.down;
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([5, 4]);
+      ctx.beginPath();
+      ctx.moveTo(pad.l, my);
+      ctx.lineTo(pad.l + pw, my);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  function drawAgents(W, H, c) {
+    const items = d.items || [];
+    const sum = d.summary || {};
+    setKpis([
+      { label: "Python Passed", value: sum.python_passed != null ? `${sum.python_passed}/${sum.python_total}` : "—", sub: sum.python_shared_ms != null ? `${sum.python_shared_ms.toFixed(1)} ms` : "" },
+      { label: "Rust Passed", value: sum.rust_passed != null ? `${sum.rust_passed}/${sum.rust_total}` : "—", sub: sum.rust_shared_ms != null ? `${sum.rust_shared_ms.toFixed(1)} ms` : "" },
+      { label: "Shared Speedup", value: sum.shared_speedup != null ? `${sum.shared_speedup.toFixed(2)}×` : "—", sub: sum.parity || "" },
+      { label: "Scenarios", value: String(items.length), sub: "2D latency bars" },
+    ]);
+    setControls(["p50 Latency (ms)", "p95 Latency (ms)", "Speedup (×)"]);
+    if (metricMode === 2) {
+      setLegend([{ label: "Rust speedup vs Python (×)", color: c.accent }]);
+    } else {
+      setLegend([
+        { label: "Python fallback (ms)", color: c.accent2 },
+        { label: "Rust ATLAS_RUST=1 (ms)", color: c.accent },
+      ]);
+    }
+    if (!items.length) return;
+
+    const pad = { l: 56, r: 18, t: 22, b: 56 };
+    const pw = W - pad.l - pad.r;
+    const ph = H - pad.t - pad.b;
+    const n = items.length;
+    const slot = pw / n;
+
+    if (metricMode === 2) {
+      const vals = items.map((it) => Number(it.speedup || 0));
+      const maxV = Math.max(1.5, ...vals) * 1.15;
+      drawYGrid(pad, pw, ph, maxV, c, (v) => v.toFixed(1) + "×");
+      const bw = Math.min(34, slot * 0.56);
+      const y1 = pad.t + ph - (1 / maxV) * ph;
+      ctx.save();
+      ctx.strokeStyle = c.muted;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.moveTo(pad.l, y1);
+      ctx.lineTo(pad.l + pw, y1);
+      ctx.stroke();
+      ctx.restore();
+      items.forEach((it, i) => {
+        const v = vals[i];
+        const cx = pad.l + (i + 0.5) * slot;
+        const bh = (Math.max(0, v) / maxV) * ph;
+        const y0 = pad.t + ph - bh;
+        ctx.fillStyle = v >= 1 ? c.accent : c.down;
+        ctx.fillRect(cx - bw / 2, y0, bw, bh);
+        ctx.fillStyle = c.ink;
+        ctx.font = "600 10px system-ui,sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "bottom";
+        ctx.fillText(v > 0 ? v.toFixed(2) + "×" : "n/a", cx, y0 - 3);
+        ctx.fillStyle = c.muted;
+        ctx.font = "10px system-ui,sans-serif";
+        ctx.textBaseline = "top";
+        ctx.fillText(it.short || it.scenario, cx, pad.t + ph + 8);
+        hitBoxes.push({
+          x: cx - bw / 2, y: y0, w: bw, h: Math.max(bh, 12),
+          text: `${it.agent || ""} · ${it.label || it.scenario}\nSpeedup: ${v > 0 ? v.toFixed(2) + "×" : "n/a"}\nParity: ${it.parity || "—"}`,
+        });
+      });
+      return;
+    }
+
+    const pyKey = metricMode === 0 ? "python_p50_ms" : "python_p95_ms";
+    const rsKey = metricMode === 0 ? "rust_p50_ms" : "rust_p95_ms";
+    const maxV = Math.max(1e-3, ...items.flatMap((it) => [Number(it[pyKey] || 0), Number(it[rsKey] || 0)])) * 1.15;
+    drawYGrid(pad, pw, ph, maxV, c, (v) => v.toFixed(1));
+    const bw = Math.min(20, slot * 0.34);
+
+    items.forEach((it, i) => {
+      const py = Number(it[pyKey] || 0);
+      const rs = Number(it[rsKey] || 0);
+      const cx = pad.l + (i + 0.5) * slot;
+      const pyH = (py / maxV) * ph;
+      const rsH = (rs / maxV) * ph;
+      ctx.fillStyle = c.accent2;
+      ctx.fillRect(cx - bw - 1, pad.t + ph - pyH, bw, pyH);
+      ctx.fillStyle = c.accent;
+      ctx.fillRect(cx + 1, pad.t + ph - rsH, bw, rsH);
+      ctx.fillStyle = c.muted;
+      ctx.font = "10px system-ui,sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "top";
+      ctx.fillText(it.short || it.scenario, cx, pad.t + ph + 8);
+      hitBoxes.push({
+        x: cx - bw - 2, y: pad.t, w: bw * 2 + 4, h: ph,
+        text: `${it.agent || ""} · ${it.label || it.scenario}\nPython: ${py.toFixed(3)} ms\nRust: ${rs.toFixed(3)} ms\nSpeedup: ${it.speedup ? Number(it.speedup).toFixed(2) + "×" : "n/a"}\nParity: ${it.parity || "—"}`,
+      });
+    });
+  }
+
+  function drawYGrid(pad, pw, ph, maxV, c, fmt) {
+    ctx.strokeStyle = c.grid;
+    ctx.fillStyle = c.muted;
+    ctx.font = "10px system-ui,sans-serif";
+    ctx.textAlign = "right";
+    ctx.textBaseline = "middle";
+    for (let t = 0; t <= 4; t++) {
+      const v = (maxV * t) / 4;
+      const y = pad.t + ph - (ph * t) / 4;
+      ctx.beginPath();
+      ctx.moveTo(pad.l, y);
+      ctx.lineTo(pad.l + pw, y);
+      ctx.stroke();
+      ctx.fillText(fmt(v), pad.l - 6, y);
+    }
+  }
+
+  canvas.addEventListener("mousemove", (e) => {
+    const r = canvas.getBoundingClientRect();
+    const mx = e.clientX - r.left;
+    const my = e.clientY - r.top;
+    const hit = hitBoxes.find((b) => mx >= b.x && mx <= b.x + b.w && my >= b.y && my <= b.y + b.h);
+    if (!hit) {
+      tip.style.display = "none";
+      return;
+    }
+    tip.textContent = hit.text;
+    tip.style.display = "block";
+    const tx = Math.min(r.width - 210, Math.max(8, mx + 12));
+    const ty = Math.min(r.height - 90, Math.max(8, my - 10));
+    tip.style.left = tx + "px";
+    tip.style.top = ty + "px";
+  });
+  canvas.addEventListener("mouseleave", () => { tip.style.display = "none"; });
+
+  window.addEventListener("resize", draw);
+  if (window.matchMedia) {
+    window.matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", draw);
+  }
+  draw();
+})();
+</script>
+</body>
+</html>

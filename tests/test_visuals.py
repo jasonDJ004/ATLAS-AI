@@ -1,4 +1,4 @@
-"""Offline tests for live interactive 3D HTML charts (no static image or PDF export)."""
+"""Offline tests for live interactive 2D HTML charts (no static image or PDF export)."""
 
 import json
 import re
@@ -11,18 +11,18 @@ from engine.reporting import visual_brief
 
 def _extract_embedded_json(html: str) -> dict:
     match = re.search(
-        r'<script[^>]+id="atlas-3d-data"[^>]*>(.*?)</script>',
+        r'<script[^>]+id="atlas-2d-data"[^>]*>(.*?)</script>',
         html,
         flags=re.DOTALL,
     )
-    assert match is not None, "Missing atlas-3d-data embedded JSON script tag"
+    assert match is not None, "Missing atlas-2d-data embedded JSON script tag"
     return json.loads(match.group(1))
 
 
-def _assert_live_3d_html(result: dict, expected_kind: str):
+def _assert_live_2d_html(result: dict, expected_kind: str):
     assert result["kind"] == expected_kind
     assert result["format"] == "html"
-    assert result["interactive_3d"] is True
+    assert result["interactive_2d"] is True
     html = result["html"]
     assert isinstance(html, str) and "<canvas" in html
     assert "http://" not in html and "https://" not in html
@@ -32,9 +32,9 @@ def _assert_live_3d_html(result: dict, expected_kind: str):
     assert payload["kind"] == expected_kind
 
 
-def test_demo_live_3d_html(tmp_path):
+def test_demo_live_2d_html(tmp_path):
     result = visual_demo(fmt="html")
-    _assert_live_3d_html(result, "stress")
+    _assert_live_2d_html(result, "stress")
     assert "Synthetic" in result["brief"] and "₹150.00" in result["brief"]
     assert [x["inr"] for x in result["scenarios"]] == [50, 100, 150]
     assert not (tmp_path / "memory").exists()
@@ -43,24 +43,24 @@ def test_demo_live_3d_html(tmp_path):
     assert not list(tmp_path.rglob("*.pdf"))
 
 
-def test_valuation_live_3d_html(tmp_path):
+def test_valuation_live_2d_html(tmp_path):
     stock = dict(symbol="DEMO", price=100, eps=10, multiples=[8, 10, 12])
     result = visual_brief("2026-01-01", stock=stock, synthetic=True)
-    _assert_live_3d_html(result, "valuation")
+    _assert_live_2d_html(result, "valuation")
     assert [x["inr"] for x in result["scenarios"]] == [64, 100, 120]
     assert result["scenarios"][0]["percent"] == pytest.approx(-36)
     assert not list(tmp_path.rglob("*.png"))
     assert not list(tmp_path.rglob("*.pdf"))
 
 
-def test_peers_live_3d_html():
+def test_peers_live_2d_html():
     report = peer_demo()
     result = visuals.peers(report, fmt="html")
-    _assert_live_3d_html(result, "peers")
+    _assert_live_2d_html(result, "peers")
     assert result["brief"]
 
 
-def test_agents_compare_live_3d_html():
+def test_agents_compare_live_2d_html():
     sample_report = dict(
         python=dict(
             runs=10,
@@ -104,7 +104,7 @@ def test_agents_compare_live_3d_html():
         ),
     )
     result = visuals.agents_compare(sample_report, fmt="html", as_of="2026-01-01")
-    _assert_live_3d_html(result, "agents")
+    _assert_live_2d_html(result, "agents")
 
 
 @pytest.mark.parametrize("fmt", ["png", "pdf", "svg", "jpg", "jpeg", "PNG", "PDF", "../pdf"])

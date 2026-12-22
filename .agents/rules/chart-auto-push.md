@@ -4,7 +4,7 @@ trigger: always_on
 
 # Auto-Commit & Push Chart Changes
 
-Whenever you complete and verify a change to chart code, templates, or chart tests (`engine/visuals_3d.html`, `engine/visuals.py`, `engine/chart.html`, `engine/chart.py`, `engine/candles.py`, chart logic in `engine/reporting.py`, and `tests/test_visuals.py` / `tests/test_chart.py` / `tests/test_candles.py`):
+Whenever you complete and verify a change to chart code, templates, or chart tests (`engine/visuals_2d.html`, `engine/visuals.py`, `engine/chart.html`, `engine/chart.py`, `engine/candles.py`, chart logic in `engine/reporting.py`, and `tests/test_visuals.py` / `tests/test_chart.py` / `tests/test_candles.py`):
 
 1. Stage **only** the relevant chart source/test files (never private data, local exports, credentials, or untracked scratch files).
 2. Run relevant chart tests and confirm they pass.

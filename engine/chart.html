@@ -292,8 +292,7 @@
       <div id="bar" class="row">
         <nav id="periods" aria-label="Period"></nav>
         <nav aria-label="Display">
-          <button id="mode" aria-pressed="false">3D</button
-          ><button id="unit" aria-pressed="true">Return %</button
+          <button id="unit" aria-pressed="true">Return %</button
           ><button id="reset">Reset</button>
         </nav>
         <button id="refresh">↻ Refresh</button>
@@ -443,7 +442,7 @@
         );
         for (const b of $("periods").children)
           b.setAttribute("aria-pressed", b.textContent === period);
-        $("mode").setAttribute("aria-pressed", angled);
+        angled = false;
         const messages = [...data.warnings];
         if (period === "Session")
           messages.push(
@@ -792,10 +791,6 @@
           );
           draw();
         }
-      };
-      $("mode").onclick = () => {
-        angled = !angled;
-        render();
       };
       $("unit").onclick = () => {
         relative = !relative;

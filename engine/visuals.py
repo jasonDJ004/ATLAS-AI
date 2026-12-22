@@ -1,4 +1,4 @@
-"""Live interactive 3D HTML sensitivity charts. Static images and PDFs are disabled."""
+"""Live interactive 2D HTML sensitivity charts. Static images and PDFs are disabled."""
 
 from datetime import date
 import json
@@ -6,10 +6,10 @@ from math import isfinite
 from pathlib import Path
 import re
 
-TEMPLATE_PATH = Path(__file__).with_name("visuals_3d.html")
+TEMPLATE_PATH = Path(__file__).with_name("visuals_2d.html")
 BLOCKED_FORMATS = frozenset({"png", "pdf", "svg", "jpg", "jpeg"})
 DISABLED_MSG = (
-    "Static image and PDF generation is disabled; use live interactive 3D HTML ('html')."
+    "Static image and PDF generation is disabled; use live interactive 2D HTML ('html')."
 )
 
 _AGENT_SCENARIO_META = {
@@ -57,12 +57,12 @@ def _safe_json(obj):
     )
 
 
-def render_3d_html(payload):
-    """Inject a JSON-serializable 3D payload into the offline HTML5 Canvas viewer."""
+def render_2d_html(payload):
+    """Inject a JSON-serializable 2D payload into the offline HTML5 Canvas viewer."""
     template = TEMPLATE_PATH.read_text(encoding="utf-8")
-    marker = "__ATLAS_3D_DATA__"
+    marker = "__ATLAS_2D_DATA__"
     if marker not in template:
-        raise RuntimeError("Missing data placeholder in visuals_3d.html")
+        raise RuntimeError("Missing data placeholder in visuals_2d.html")
     return template.replace(marker, _safe_json(payload), 1)
 
 
@@ -73,10 +73,10 @@ def _build_response(kind, title, as_of, synthetic, data, extra=None):
         as_of=as_of,
         synthetic=bool(synthetic),
         format="html",
-        interactive_3d=True,
+        interactive_2d=True,
         data=data,
     )
-    html = render_3d_html(payload)
+    html = render_2d_html(payload)
     result = dict(payload, html=html)
     if extra:
         result.update(extra)
@@ -91,7 +91,7 @@ def _linspace(start, stop, count):
 
 
 def valuation(symbol, as_of, price, eps, multiples, *, synthetic=False, fmt="html"):
-    """Live 3D price surface over EPS changes and three explicit P/E assumptions."""
+    """Live 2D price surface over EPS changes and three explicit P/E assumptions."""
     _check_fmt(fmt)
     if not re.fullmatch(r"(?:NSE:|BSE:)?[A-Z0-9][A-Z0-9.&_-]{0,17}", symbol):
         raise ValueError("Use an exchange symbol")
@@ -136,7 +136,7 @@ def valuation(symbol, as_of, price, eps, multiples, *, synthetic=False, fmt="htm
 
 
 def stress(as_of, invested, *, synthetic=False, fmt="html"):
-    """Live 3D portfolio crash surface × invested exposure, with cash excluded."""
+    """Live 2D portfolio crash surface × invested exposure, with cash excluded."""
     _check_fmt(fmt)
     invested = _amount(invested)
     day = date.fromisoformat(as_of).strftime("%d %b %Y")
@@ -175,7 +175,7 @@ def stress(as_of, invested, *, synthetic=False, fmt="html"):
 
 
 def peers(report, fmt="html"):
-    """Live 3D direct peer comparison columns/scatter with peer median plane."""
+    """Live 2D direct peer comparison columns/scatter with peer median plane."""
     from .peers import LABELS
 
     _check_fmt(fmt)
@@ -226,7 +226,7 @@ def peers(report, fmt="html"):
 
 
 def agents_compare(report, *, fmt="html", synthetic=True, as_of=None):
-    """Convert engine.agent_bench output into a live 3D multi-agent comparison view."""
+    """Convert engine.agent_bench output into a live 2D multi-agent comparison view."""
     _check_fmt(fmt)
     py = report["python"]
     rs = report.get("rust")

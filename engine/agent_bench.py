@@ -645,8 +645,8 @@ def _format_table(report: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
-def export_3d_html(report: dict[str, Any], path: str) -> str:
-    """Write live interactive 3D comparison HTML via engine.visuals.agents_compare."""
+def export_2d_html(report: dict[str, Any], path: str) -> str:
+    """Write live interactive 2D comparison HTML via engine.visuals.agents_compare."""
     from pathlib import Path
     from .visuals import agents_compare
 
@@ -665,13 +665,13 @@ def main() -> None:
     parser.add_argument("--paths", type=int, default=DEFAULT_PATHS)
     parser.add_argument("--seed", type=int, default=DEFAULT_SEED)
     parser.add_argument("--json", action="store_true")
-    parser.add_argument("--export-3d-html", dest="export_3d_html", default=None)
+    parser.add_argument("--export-2d-html", dest="export_2d_html", default=None)
     args = parser.parse_args()
     report = compare_backends(runs=args.runs, paths=args.paths, seed=args.seed)
-    if args.export_3d_html:
-        written = export_3d_html(report, args.export_3d_html)
+    if args.export_2d_html:
+        written = export_2d_html(report, args.export_2d_html)
         if not args.json:
-            print(f"Live 3D HTML exported to {written}")
+            print(f"Live 2D HTML exported to {written}")
     if args.json:
         print(json.dumps(report, indent=2, allow_nan=False))
     else:

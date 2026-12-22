@@ -227,7 +227,7 @@ def register(server, accounts, google, quotes, history):
         period: str = "1Y",
         marks_only: bool = False,
     ) -> types.CallToolResult:
-        """Show an interactive 2D/3D price chart with up to three sector or stock comparisons. Use exchange-qualified symbols, period 1M/6M/1Y/3Y/5Y/MAX. Leave marks_only false for a new view."""
+        """Show an interactive 2D price chart with up to three sector or stock comparisons. Use exchange-qualified symbols, period 1M/6M/1Y/3Y/5Y/MAX. Leave marks_only false for a new view."""
         payload = await load(symbol, compare, period, marks_only)
         summary = []
         for s in payload["series"]:

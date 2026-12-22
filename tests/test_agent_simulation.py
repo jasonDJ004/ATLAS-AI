@@ -63,30 +63,30 @@ class TestAgentSimulation(unittest.TestCase):
         self.assertFalse(res["all_ok"])
         self.assertEqual(res["scenarios"]["s1"]["status"], "fail")
 
-    def test_agents_compare_3d_html_no_static_artifacts(self):
+    def test_agents_compare_2d_html_no_static_artifacts(self):
         import tempfile
         from pathlib import Path
-        from engine.agent_bench import export_3d_html
+        from engine.agent_bench import export_2d_html
         from engine.visuals import agents_compare
 
         report = compare_backends(runs=2, paths=200, seed=42, tol=1e-4)
         payload = agents_compare(report, fmt="html", synthetic=True)
         self.assertEqual(payload["kind"], "agents")
         self.assertEqual(payload["format"], "html")
-        self.assertTrue(payload["interactive_3d"])
-        self.assertIn('id="atlas-3d-data"', payload["html"])
+        self.assertTrue(payload["interactive_2d"])
+        self.assertIn('id="atlas-2d-data"', payload["html"])
         self.assertNotIn("http://", payload["html"])
         self.assertNotIn("https://", payload["html"])
         with tempfile.TemporaryDirectory() as tmp:
             out_path = Path(tmp) / "agents_compare.html"
-            export_3d_html(report, str(out_path))
+            export_2d_html(report, str(out_path))
             self.assertTrue(out_path.exists())
             self.assertEqual(list(Path(tmp).rglob("*.png")), [])
             self.assertEqual(list(Path(tmp).rglob("*.pdf")), [])
             with self.assertRaises(ValueError):
-                export_3d_html(report, str(Path(tmp) / "bad.png"))
+                export_2d_html(report, str(Path(tmp) / "bad.png"))
             with self.assertRaises(ValueError):
-                export_3d_html(report, str(Path(tmp) / "bad.pdf"))
+                export_2d_html(report, str(Path(tmp) / "bad.pdf"))
 
 
 if __name__ == "__main__":
