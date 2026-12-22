@@ -57,3 +57,7 @@ For stock price, technical or TradingView-style charts prefer engine.candles.can
 ## Rank a supplied stock list
 
 For requests to pick or shortlist stocks from a list, assemble a common dated research snapshot and use engine.screener.screen. Obtain ORACLE's comparable evidence and SENTINEL's independent risk reviews. Use the configured opportunity grades and document the cited evidence for each grade. Set complete and critical only after reviewing the evidence. Report the ranked shortlist, scores, strongest reasons and any material exclusions. A ranking starts deeper research. Apply affordability, suitability and WHAT-IF checks before a trade proposal.
+
+## Stock intelligence reports
+
+For automatic selection or manual stock reviews with sector, ownership, news and scenario analysis, use the verified snapshot format in docs/intelligence.md and engine.intelligence.analyze. Retain the research and risk reviews above. Omit symbols for a five-stock shortlist or pass the requested exchange-qualified symbols for manual review. Show exclusions, data dates, missing coverage and sample sizes. Keep filings separate from daily flows and label news reactions as associations. Never infer undisclosed holders.

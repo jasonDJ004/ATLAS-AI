@@ -95,3 +95,7 @@ python -m pytest -q
 The screener ranks a supplied universe using the configured opportunity weights for fundamentals, valuation, growth, technicals, intelligence and suitability. ATLAS gathers and grades evidence first. The Rust backend scores eligible rows and sorts them in one call. Stale or unverified quotes, incomplete reviews and critical risk flags exclude a candidate. The result is a research shortlist. [Screener input format](RUNBOOK.md#batch-stock-screening)
 
 Build the local Rust library with `python -m engine.build_native`. Screening uses it automatically when available and otherwise uses Python.
+
+## Rust stock intelligence
+
+[Stock intelligence guide](docs/intelligence.md) covers automatic shortlists, manual review, sector and peer comparisons, investor disclosures, news reactions and historical scenarios. Requires the native build. On Codex Cloud x86-64 use [installation](docs/cloud-install.sh) and [session activation](docs/cloud-start.md).
