@@ -77,7 +77,7 @@ In the fictional example above, ₹129.40 closed inside the ₹122.85–₹135.3
 
 Python handles finance calculations. Optional Rust code accelerates portfolio valuation and statistics in Monte Carlo runs. Python remains available as a fallback. Candlesticks and 3D charts render to local PNG or PDF. [Developer setup and Rust build](RUNBOOK.md#developer-setup)
 
-The workspace validation passed **289 Python tests with Rust enabled and 4 Rust tests**, including **201 new synthetic trading cases** for buys and sells, fees, contributions, crash exposure, cash and position limits, protected holdings and quote freshness. These cases exercise calculation and decision logic using known inputs. [Trading simulation tests](tests/test_trading_simulation.py)
+The workspace validation passed **302 Python tests with Rust and MCP enabled and 100 Rust tests**, including **201 synthetic trading cases** for buys and sells, fees, contributions, crash exposure, cash and position limits, protected holdings and quote freshness. These cases exercise calculation and decision logic using known inputs. [Trading simulation tests](tests/test_trading_simulation.py)
 
 Run tests from the project folder after installing the dependencies.
 
