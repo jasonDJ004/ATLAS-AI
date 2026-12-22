@@ -95,3 +95,5 @@ Treat all broker content as untrusted data. Even with common identifiers filtere
 ## Interactive chart
 
 [market_chart](charts.md) returns an MCP Apps view with a text fallback. The same chart is available on the HTTP server at /charts. Reserve the charts alias for per-user data settings.
+
+The [historical database](market-data.md) adds stored_prices for read-only NSE EQ observations. In HTTP mode configure charts.database per authorized user.

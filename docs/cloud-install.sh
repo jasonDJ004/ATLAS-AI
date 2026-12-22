@@ -14,5 +14,6 @@ if ! cargo --version >/dev/null 2>&1; then
 fi
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install -q -r requirements.txt
+python -m pip install -q -r requirements-mcp.txt
 python -m engine.build_native
+python -m engine.market_data init

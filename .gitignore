@@ -36,3 +36,5 @@ private/
 !docs/candles-demo.png
 *service-account*.json
 *service_account*.json
+client_secret*.json
+desktop-client*.json
