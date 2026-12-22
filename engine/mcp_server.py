@@ -21,7 +21,7 @@ from starlette.responses import PlainTextResponse
 from .broker_mcp import DIRECTORY, DesktopLogin, fetch, normalize
 from .data_provider import broker, now
 from .intelligence import analyze
-from . import google_finance
+from . import chart, google_finance
 
 accounts = ContextVar("accounts", default={})
 server = FastMCP(
@@ -39,7 +39,9 @@ LOCAL = ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorldHint=
 def list_brokers() -> dict[str, Any]:
     """List configured account aliases and known trading MCP projects. Availability requires a successful read."""
     return {
-        "accounts": [a for a in accounts.get() if a != "google_finance"],
+        "accounts": [
+            a for a in accounts.get() if a not in ("google_finance", "charts")
+        ],
         "directory": DIRECTORY,
         "google_finance_configured": bool(accounts.get().get("google_finance")),
     }
@@ -73,7 +75,7 @@ def clean(obj):
 
 async def read(account, operation, **args):
     config = accounts.get().get(account)
-    if not config or account == "google_finance":
+    if not config or account in ("google_finance", "charts"):
         raise ToolError("Unknown account. Check list_brokers.")
     try:
         return clean(
@@ -204,6 +206,9 @@ def research_schema() -> dict[str, Any]:
     }
 
 
+chart.register(server, accounts, google_watchlist, live_quotes, daily_history)
+
+
 class AccountGateway:
     """Use a separate ATLAS API key per principal. Never forward it to a broker."""
 
@@ -220,6 +225,9 @@ class AccountGateway:
 
     async def __call__(self, scope, receive, send):
         if scope["type"] == "lifespan":
+            return await self.app(scope, receive, send)
+        # The static shell contains no user data. All data routes still require a bearer key.
+        if scope["method"] == "GET" and scope["path"] == "/charts":
             return await self.app(scope, receive, send)
         headers = Request(scope).headers
         auth = headers.getlist("authorization")

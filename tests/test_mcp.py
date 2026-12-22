@@ -33,7 +33,17 @@ def test_stdio():
         async with stdio_client(config) as streams, ClientSession(*streams) as client:
             await client.initialize()
             tools = (await client.list_tools()).tools
-            assert len(tools) == 8
+            assert len(tools) == 9
+            tool = next(t for t in tools if t.name == "market_chart")
+            resource = (await client.list_resources()).resources[0]
+            assert str(resource.uri) == tool.meta["ui"]["resourceUri"]
+            html = (await client.read_resource(resource.uri)).contents[0]
+            assert (
+                html.mimeType == "text/html;profile=mcp-app"
+                and "ui/initialize" in html.text
+            )
+            chart = await client.call_tool("market_chart", {"symbol": "NASDAQ:DEMO"})
+            assert chart.meta["atlasChart"]["series"][0]["points"] == []
             assert {t.name for t in tools if not t.annotations.readOnlyHint} == {
                 "google_stock_lookup"
             }
