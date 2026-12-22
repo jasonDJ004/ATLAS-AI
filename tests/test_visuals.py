@@ -152,6 +152,35 @@ def test_price_levels_live_2d_html():
     assert len(result["data"]["resistances"]) == 2
 
 
+def test_trading_chart_live_2d_html():
+    result = visuals.trading_chart(
+        "NSE:DEMO",
+        "2026-12-22",
+        title="Demo Corp",
+        current_price=102.0,
+        series_by_tf={
+            "1M": [
+                {"time": "2026-12-01", "open": 98.0, "high": 100.0, "low": 97.0, "close": 99.5, "volume": 100000},
+                {"time": "2026-12-22", "open": 100.0, "high": 103.0, "low": 99.0, "close": 102.0, "volume": 120000},
+            ]
+        },
+        supports=[{"label": "S1 20-bar", "price": 97.0}],
+        resistances=[{"label": "R1 20-bar", "price": 103.0}],
+        default_tf="1M",
+        synthetic=True,
+        fmt="html",
+    )
+    assert result["kind"] == "trading"
+    assert result["engine"] == "lightweight-charts-4.2.3"
+    assert result["interactive_2d"] is True
+    assert "LightweightCharts" in result["html"]
+    assert 'id="atlas-trading-data"' in result["html"]
+    with pytest.raises(ValueError):
+        visuals.trading_chart("NSE:DEMO", "2026-12-22", fmt="png")
+    with pytest.raises(ValueError):
+        visuals.trading_chart("NSE:DEMO", "2026-12-22", fmt="pdf")
+
+
 @pytest.mark.parametrize(
     "change",
     [

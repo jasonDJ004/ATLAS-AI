@@ -1,0 +1,540 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>ATLAS Trading Terminal</title>
+<style>
+  :root, [data-theme="dark"] {
+    --bg: #080f1d;
+    --surface: #0f172a;
+    --surface-2: #162036;
+    --border: #1f2d4a;
+    --text: #f1f5f9;
+    --muted: #8ea0b8;
+    --bull: #00c896;
+    --bull-soft: rgba(0, 200, 150, 0.14);
+    --bull-top: rgba(0, 200, 150, 0.34);
+    --bull-bot: rgba(0, 200, 150, 0.01);
+    --bear: #f05252;
+    --bear-soft: rgba(240, 82, 82, 0.14);
+    --bear-top: rgba(240, 82, 82, 0.32);
+    --bear-bot: rgba(240, 82, 82, 0.01);
+    --accent: #6366f1;
+    --accent-soft: rgba(99, 102, 241, 0.16);
+    --amber: #f59e0b;
+    --grid: rgba(148, 163, 184, 0.10);
+    --crosshair: rgba(148, 163, 184, 0.45);
+    --vol-up: rgba(0, 200, 150, 0.28);
+    --vol-dn: rgba(240, 82, 82, 0.28);
+    color-scheme: dark;
+  }
+  [data-theme="light"] {
+    --bg: #f1f5f9;
+    --surface: #ffffff;
+    --surface-2: #f8fafc;
+    --border: #e2e8f0;
+    --text: #0f172a;
+    --muted: #64748b;
+    --bull: #00a87e;
+    --bull-soft: rgba(0, 168, 126, 0.12);
+    --bull-top: rgba(0, 168, 126, 0.26);
+    --bull-bot: rgba(0, 168, 126, 0.01);
+    --bear: #e03e3e;
+    --bear-soft: rgba(224, 62, 62, 0.11);
+    --bear-top: rgba(224, 62, 62, 0.24);
+    --bear-bot: rgba(224, 62, 62, 0.01);
+    --accent: #4f46e5;
+    --accent-soft: rgba(79, 70, 229, 0.10);
+    --amber: #d97706;
+    --grid: rgba(15, 23, 42, 0.06);
+    --crosshair: rgba(15, 23, 42, 0.35);
+    --vol-up: rgba(0, 168, 126, 0.24);
+    --vol-dn: rgba(224, 62, 62, 0.22);
+    color-scheme: light;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 10px;
+    background: var(--bg);
+    color: var(--text);
+    font: 13px/1.4 Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  .card {
+    max-width: 1020px;
+    margin: 0 auto;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    overflow: hidden;
+    box-shadow: 0 12px 32px rgba(2, 6, 23, 0.24);
+  }
+  /* Header */
+  .top {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    padding: 14px 18px 12px;
+    background: linear-gradient(135deg, var(--surface) 0%, var(--surface-2) 100%);
+    border-bottom: 1px solid var(--border);
+  }
+  .id-block { display: flex; flex-direction: column; gap: 3px; }
+  .eyebrow-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .sym-badge {
+    font-size: 11px; font-weight: 800; letter-spacing: 0.06em;
+    padding: 2px 8px; border-radius: 6px;
+    background: var(--accent-soft); color: var(--accent);
+    border: 1px solid rgba(99, 102, 241, 0.28);
+  }
+  .exch-tag { font-size: 11px; color: var(--muted); font-weight: 600; }
+  .live-dot {
+    display: inline-flex; align-items: center; gap: 5px;
+    font-size: 11px; font-weight: 600; color: var(--bull);
+  }
+  .live-dot::before {
+    content: ""; width: 6px; height: 6px; border-radius: 50%;
+    background: var(--bull); box-shadow: 0 0 8px var(--bull);
+  }
+  .title { margin: 0; font-size: 17px; font-weight: 700; letter-spacing: -0.01em; }
+  .price-block { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+  .price-big { font-size: 26px; font-weight: 800; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+  .delta-pill {
+    font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 999px;
+    font-variant-numeric: tabular-nums;
+  }
+  .delta-pill.up { background: var(--bull-soft); color: var(--bull); }
+  .delta-pill.dn { background: var(--bear-soft); color: var(--bear); }
+
+  /* Controls toolbar */
+  .toolbar {
+    display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+    gap: 8px; padding: 9px 18px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+  }
+  .pill-group {
+    display: inline-flex; gap: 3px; padding: 3px;
+    background: var(--surface-2); border: 1px solid var(--border); border-radius: 9px;
+  }
+  .pill {
+    border: 0; background: transparent; color: var(--muted);
+    padding: 4px 10px; border-radius: 6px; font-size: 12px; font-weight: 600;
+    cursor: pointer; transition: all 0.14s ease;
+  }
+  .pill:hover:not(:disabled) { color: var(--text); }
+  .pill.active {
+    background: var(--accent); color: #fff;
+    box-shadow: 0 2px 6px rgba(99, 102, 241, 0.35);
+  }
+  .pill:disabled { opacity: 0.35; cursor: not-allowed; }
+  .tool-right { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .tbtn {
+    border: 1px solid var(--border); background: var(--surface-2); color: var(--muted);
+    padding: 4px 9px; border-radius: 7px; font-size: 11px; font-weight: 700;
+    cursor: pointer; transition: all 0.14s ease;
+  }
+  .tbtn:hover { color: var(--text); border-color: var(--muted); }
+  .tbtn.on { color: var(--bull); border-color: var(--bull); background: var(--bull-soft); }
+
+  /* Crosshair OHLCV strip */
+  .ohlc-bar {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 12px;
+    padding: 6px 18px; font-size: 11.5px; color: var(--muted);
+    font-variant-numeric: tabular-nums;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+  }
+  .ohlc-bar b { color: var(--text); font-weight: 700; }
+  .ohlc-bar .up { color: var(--bull); font-weight: 700; }
+  .ohlc-bar .dn { color: var(--bear); font-weight: 700; }
+
+  /* Chart viewport */
+  .chart-wrap { position: relative; width: 100%; height: 360px; background: var(--surface); }
+  #chart { width: 100%; height: 100%; }
+  .empty-note {
+    position: absolute; inset: 0; display: none;
+    align-items: center; justify-content: center;
+    color: var(--muted); font-size: 13px; background: var(--surface); z-index: 5;
+  }
+
+  /* Integrated S/R compact strip */
+  .sr-strip {
+    display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+    padding: 9px 18px; background: var(--surface-2);
+    border-top: 1px solid var(--border);
+  }
+  .sr-title { font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; margin-right: 4px; }
+  .sr-chip {
+    display: inline-flex; align-items: center; gap: 6px;
+    font-size: 11.5px; font-weight: 600; padding: 3px 9px; border-radius: 7px;
+    font-variant-numeric: tabular-nums;
+  }
+  .sr-chip.sup { background: var(--bull-soft); color: var(--bull); border: 1px solid rgba(0, 200, 150, 0.28); }
+  .sr-chip.res { background: var(--bear-soft); color: var(--bear); border: 1px solid rgba(240, 82, 82, 0.28); }
+  .sr-dist { opacity: 0.85; font-size: 10.5px; }
+
+  /* Footer */
+  .ftr {
+    display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px;
+    padding: 7px 18px; font-size: 10.5px; color: var(--muted);
+    border-top: 1px solid var(--border);
+  }
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="top">
+    <div class="id-block">
+      <div class="eyebrow-row">
+        <span class="sym-badge" id="sym-badge">NSE</span>
+        <span class="exch-tag" id="sector-tag">ATLAS Trading View</span>
+        <span class="live-dot" id="source-tag">Real OHLCV</span>
+      </div>
+      <h1 class="title" id="title">Stock Chart</h1>
+    </div>
+    <div class="price-block">
+      <span class="price-big" id="price-big">—</span>
+      <span class="delta-pill up" id="delta-pill">—</span>
+    </div>
+  </div>
+
+  <div class="toolbar">
+    <div class="pill-group" id="tf-group"></div>
+    <div class="tool-right">
+      <div class="pill-group">
+        <button class="pill active" id="btn-area" type="button">Area</button>
+        <button class="pill" id="btn-candle" type="button">Candles</button>
+      </div>
+      <button class="tbtn on" id="btn-sr" type="button">S/R Lines</button>
+      <button class="tbtn on" id="btn-vol" type="button">Vol</button>
+      <button class="tbtn" id="btn-theme" type="button">Light</button>
+    </div>
+  </div>
+
+  <div class="ohlc-bar" id="ohlc-bar">Hover chart to inspect OHLCV</div>
+
+  <div class="chart-wrap">
+    <div id="chart"></div>
+    <div class="empty-note" id="empty-note">No verified bars for this timeframe.</div>
+  </div>
+
+  <div class="sr-strip" id="sr-strip"></div>
+
+  <div class="ftr">
+    <span><strong>Research only</strong> · TradingView Lightweight Charts™ (Apache-2.0) · No image/PDF export</span>
+    <span id="meta"></span>
+  </div>
+</div>
+
+<script>__ATLAS_LWC_BUNDLE__</script>
+<script type="application/json" id="atlas-trading-data">__ATLAS_TRADING_DATA__</script>
+<script>
+(() => {
+  const payload = JSON.parse(document.getElementById("atlas-trading-data").textContent);
+  const tfs = payload.timeframes || ["1D", "5D", "1M", "6M", "1Y", "3Y", "5Y"];
+  const seriesMap = payload.series || {};
+  const supports = payload.supports || [];
+  const resistances = payload.resistances || [];
+
+  let activeTf = payload.default_tf || "1Y";
+  let chartStyle = "area"; // "area" | "candles"
+  let showSR = true;
+  let showVol = true;
+  let theme = "dark";
+  if (window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches) {
+    theme = "light";
+  }
+  document.documentElement.setAttribute("data-theme", theme);
+  document.getElementById("btn-theme").textContent = theme === "dark" ? "Light" : "Dark";
+
+  document.getElementById("sym-badge").textContent = payload.symbol || "NSE";
+  document.getElementById("sector-tag").textContent = payload.subtitle || "OHLCV + Support & Resistance";
+  document.getElementById("source-tag").textContent = payload.source || "Real OHLCV";
+  document.getElementById("title").textContent = payload.title || payload.symbol || "Stock";
+  document.getElementById("meta").textContent =
+    (payload.as_of ? "As of " + payload.as_of : "") +
+    (payload.synthetic ? " · Synthetic" : "");
+
+  const fmtINR = (v) => Number.isFinite(v) ? "₹" + v.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "—";
+  const fmtVol = (v) => {
+    if (!Number.isFinite(v)) return "—";
+    if (v >= 1e7) return (v / 1e7).toFixed(2) + " Cr";
+    if (v >= 1e5) return (v / 1e5).toFixed(2) + " L";
+    if (v >= 1e3) return (v / 1e3).toFixed(1) + "K";
+    return String(Math.round(v));
+  };
+  const fmtPct = (v) => Number.isFinite(v) ? (v >= 0 ? "+" : "") + v.toFixed(2) + "%" : "—";
+
+  const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+
+  // Build timeframe pills
+  const tfGroup = document.getElementById("tf-group");
+  function renderTfButtons() {
+    tfGroup.innerHTML = "";
+    tfs.forEach((tf) => {
+      const bars = seriesMap[tf] || [];
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "pill" + (tf === activeTf ? " active" : "");
+      b.textContent = tf;
+      b.disabled = bars.length === 0;
+      b.title = bars.length ? `${bars.length} real bars` : `No verified data for ${tf}`;
+      b.onclick = () => {
+        activeTf = tf;
+        renderTfButtons();
+        loadSeries();
+      };
+      tfGroup.appendChild(b);
+    });
+  }
+
+  // Create Lightweight Charts instance
+  const container = document.getElementById("chart");
+  const chart = LightweightCharts.createChart(container, {
+    layout: {
+      background: { type: "solid", color: css("--surface") },
+      textColor: css("--muted"),
+      fontSize: 11,
+      fontFamily: "Inter, ui-sans-serif, system-ui, -apple-system, sans-serif",
+    },
+    grid: {
+      vertLines: { color: css("--grid") },
+      horzLines: { color: css("--grid") },
+    },
+    crosshair: {
+      mode: LightweightCharts.CrosshairMode.Normal,
+      vertLine: { color: css("--crosshair"), width: 1, style: 2, labelBackgroundColor: css("--accent") },
+      horzLine: { color: css("--crosshair"), width: 1, style: 2, labelBackgroundColor: css("--accent") },
+    },
+    rightPriceScale: {
+      borderColor: css("--border"),
+      scaleMargins: { top: 0.12, bottom: 0.24 },
+    },
+    timeScale: {
+      borderColor: css("--border"),
+      timeVisible: true,
+      secondsVisible: false,
+      rightOffset: 4,
+    },
+    handleScroll: { mouseWheel: true, pressedMouseMove: true, horzTouchDrag: true, vertTouchDrag: false },
+    handleScale: { axisPressedMouseMove: true, mouseWheel: true, pinch: true },
+  });
+
+  let priceSeries = null;
+  let volSeries = null;
+  let priceLines = [];
+  let currentBars = [];
+
+  function applyChartTheme() {
+    chart.applyOptions({
+      layout: { background: { type: "solid", color: css("--surface") }, textColor: css("--muted") },
+      grid: { vertLines: { color: css("--grid") }, horzLines: { color: css("--grid") } },
+      crosshair: {
+        vertLine: { color: css("--crosshair"), labelBackgroundColor: css("--accent") },
+        horzLine: { color: css("--crosshair"), labelBackgroundColor: css("--accent") },
+      },
+      rightPriceScale: { borderColor: css("--border") },
+      timeScale: { borderColor: css("--border") },
+    });
+  }
+
+  function clearPriceLines() {
+    if (priceSeries) {
+      priceLines.forEach((pl) => {
+        try { priceSeries.removePriceLine(pl); } catch (_) {}
+      });
+    }
+    priceLines = [];
+  }
+
+  function drawSRLines() {
+    clearPriceLines();
+    if (!showSR || !priceSeries) return;
+    supports.forEach((s) => {
+      priceLines.push(priceSeries.createPriceLine({
+        price: Number(s.price),
+        color: css("--bull"),
+        lineWidth: 1,
+        lineStyle: LightweightCharts.LineStyle.Dashed,
+        axisLabelVisible: true,
+        title: s.label || "S",
+      }));
+    });
+    resistances.forEach((r) => {
+      priceLines.push(priceSeries.createPriceLine({
+        price: Number(r.price),
+        color: css("--bear"),
+        lineWidth: 1,
+        lineStyle: LightweightCharts.LineStyle.Dashed,
+        axisLabelVisible: true,
+        title: r.label || "R",
+      }));
+    });
+  }
+
+  function renderHeader(bars) {
+    if (!bars.length) return;
+    const first = bars[0];
+    const last = bars[bars.length - 1];
+    const chg = last.close - first.open;
+    const pct = first.open > 0 ? (chg / first.open) * 100 : 0;
+    const up = chg >= 0;
+    document.getElementById("price-big").textContent = fmtINR(payload.current_price ?? last.close);
+    const pill = document.getElementById("delta-pill");
+    pill.textContent = `${up ? "▲" : "▼"} ${chg >= 0 ? "+" : ""}${chg.toFixed(2)} (${fmtPct(pct)}) · ${activeTf}`;
+    pill.className = "delta-pill " + (up ? "up" : "dn");
+    updateOhlcBar(last, null);
+
+    // Render compact S/R chips bar below chart
+    const cur = payload.current_price ?? last.close;
+    const strip = document.getElementById("sr-strip");
+    strip.innerHTML = `<span class="sr-title">Key Levels</span>`;
+    supports.forEach((s) => {
+      const dist = cur > 0 ? ((s.price - cur) / cur) * 100 : 0;
+      const chip = document.createElement("span");
+      chip.className = "sr-chip sup";
+      chip.innerHTML = `<span>${s.label}</span><b>${fmtINR(s.price)}</b><span class="sr-dist">${fmtPct(dist)}</span>`;
+      strip.appendChild(chip);
+    });
+    resistances.forEach((r) => {
+      const dist = cur > 0 ? ((r.price - cur) / cur) * 100 : 0;
+      const chip = document.createElement("span");
+      chip.className = "sr-chip res";
+      chip.innerHTML = `<span>${r.label}</span><b>${fmtINR(r.price)}</b><span class="sr-dist">${fmtPct(dist)}</span>`;
+      strip.appendChild(chip);
+    });
+  }
+
+  function updateOhlcBar(bar, vol) {
+    if (!bar) return;
+    const chg = bar.close - bar.open;
+    const pct = bar.open > 0 ? (chg / bar.open) * 100 : 0;
+    const cls = chg >= 0 ? "up" : "dn";
+    const tStr = typeof bar.time === "number"
+      ? new Date(bar.time * 1000).toLocaleString("en-IN", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })
+      : String(bar.time);
+    const vVal = vol ?? bar.volume;
+    document.getElementById("ohlc-bar").innerHTML =
+      `<span>${tStr}</span>` +
+      `<span>O <b>${fmtINR(bar.open)}</b></span>` +
+      `<span>H <b>${fmtINR(bar.high)}</b></span>` +
+      `<span>L <b>${fmtINR(bar.low)}</b></span>` +
+      `<span>C <b>${fmtINR(bar.close)}</b></span>` +
+      `<span class="${cls}">${fmtPct(pct)}</span>` +
+      (Number.isFinite(vVal) ? `<span>Vol <b>${fmtVol(vVal)}</b></span>` : "");
+  }
+
+  function loadSeries() {
+    currentBars = seriesMap[activeTf] || [];
+    const empty = document.getElementById("empty-note");
+    if (priceSeries) { chart.removeSeries(priceSeries); priceSeries = null; }
+    if (volSeries) { chart.removeSeries(volSeries); volSeries = null; }
+    priceLines = [];
+
+    if (!currentBars.length) {
+      empty.style.display = "flex";
+      return;
+    }
+    empty.style.display = "none";
+
+    const up = currentBars[currentBars.length - 1].close >= currentBars[0].open;
+    if (chartStyle === "area") {
+      priceSeries = chart.addAreaSeries({
+        lineColor: up ? css("--bull") : css("--bear"),
+        topColor: up ? css("--bull-top") : css("--bear-top"),
+        bottomColor: up ? css("--bull-bot") : css("--bear-bot"),
+        lineWidth: 2,
+        priceLineColor: up ? css("--bull") : css("--bear"),
+        lastValueVisible: true,
+        crosshairMarkerVisible: true,
+        crosshairMarkerRadius: 4,
+      });
+      priceSeries.setData(currentBars.map((b) => ({ time: b.time, value: b.close })));
+    } else {
+      priceSeries = chart.addCandlestickSeries({
+        upColor: css("--bull"),
+        downColor: css("--bear"),
+        borderVisible: false,
+        wickUpColor: css("--bull"),
+        wickDownColor: css("--bear"),
+      });
+      priceSeries.setData(currentBars.map((b) => ({
+        time: b.time, open: b.open, high: b.high, low: b.low, close: b.close,
+      })));
+    }
+
+    if (showVol) {
+      volSeries = chart.addHistogramSeries({
+        priceFormat: { type: "volume" },
+        priceScaleId: "",
+      });
+      volSeries.priceScale().applyOptions({ scaleMargins: { top: 0.80, bottom: 0 } });
+      volSeries.setData(currentBars.map((b) => ({
+        time: b.time,
+        value: Number(b.volume || 0),
+        color: b.close >= b.open ? css("--vol-up") : css("--vol-dn"),
+      })));
+    }
+
+    drawSRLines();
+    renderHeader(currentBars);
+    chart.timeScale().fitContent();
+  }
+
+  chart.subscribeCrosshairMove((param) => {
+    if (!param.time || !currentBars.length) {
+      updateOhlcBar(currentBars[currentBars.length - 1], null);
+      return;
+    }
+    const bar = currentBars.find((b) => b.time === param.time);
+    if (bar) updateOhlcBar(bar, bar.volume);
+  });
+
+  // Buttons
+  document.getElementById("btn-area").onclick = () => {
+    chartStyle = "area";
+    document.getElementById("btn-area").classList.add("active");
+    document.getElementById("btn-candle").classList.remove("active");
+    loadSeries();
+  };
+  document.getElementById("btn-candle").onclick = () => {
+    chartStyle = "candles";
+    document.getElementById("btn-candle").classList.add("active");
+    document.getElementById("btn-area").classList.remove("active");
+    loadSeries();
+  };
+  document.getElementById("btn-sr").onclick = (e) => {
+    showSR = !showSR;
+    e.currentTarget.classList.toggle("on", showSR);
+    drawSRLines();
+  };
+  document.getElementById("btn-vol").onclick = (e) => {
+    showVol = !showVol;
+    e.currentTarget.classList.toggle("on", showVol);
+    loadSeries();
+  };
+  document.getElementById("btn-theme").onclick = (e) => {
+    theme = theme === "dark" ? "light" : "dark";
+    document.documentElement.setAttribute("data-theme", theme);
+    e.currentTarget.textContent = theme === "dark" ? "Light" : "Dark";
+    applyChartTheme();
+    loadSeries();
+  };
+
+  function resize() {
+    const r = container.getBoundingClientRect();
+    if (r.width > 0 && r.height > 0) chart.applyOptions({ width: r.width, height: r.height });
+  }
+  window.addEventListener("resize", resize);
+  if (typeof ResizeObserver !== "undefined") new ResizeObserver(resize).observe(container);
+
+  renderTfButtons();
+  loadSeries();
+  resize();
+})();
+</script>
+</body>
+</html>

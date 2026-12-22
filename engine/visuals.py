@@ -379,3 +379,112 @@ def price_levels(
         data,
         extra=dict(supports=sup, resistances=res, default_tf=chosen),
     )
+
+
+TRADING_TEMPLATE_PATH = Path(__file__).with_name("trading_chart.html")
+LWC_BUNDLE_PATH = Path(__file__).with_name("vendor") / "lightweight-charts-4.2.3.js"
+
+
+def trading_chart(
+    symbol,
+    as_of,
+    *,
+    title=None,
+    series_by_tf=None,
+    current_price=None,
+    supports=None,
+    resistances=None,
+    default_tf="1Y",
+    subtitle="",
+    source="Real OHLCV",
+    synthetic=False,
+    fmt="html",
+):
+    """Render a self-contained TradingView Lightweight Charts v4.2.3 view with Tickertape-style UI.
+
+    Inlines the vendored Apache-2.0 library so it works offline inside sandboxed chat iframes.
+    Static image/PDF formats remain strictly disabled.
+    """
+    _check_fmt(fmt)
+    if not re.fullmatch(r"(?:NSE:|BSE:)?[A-Z0-9][A-Z0-9.&_-]{0,17}", symbol):
+        raise ValueError("Use an exchange symbol")
+    day = date.fromisoformat(as_of).strftime("%d %b %Y")
+    cur = _amount(current_price) if current_price is not None else None
+
+    clean_series = {}
+    for tf in TIMEFRAMES:
+        raw_bars = (series_by_tf or {}).get(tf) or []
+        seen = set()
+        bars = []
+        for b in raw_bars:
+            if not isinstance(b, dict) or "time" not in b:
+                continue
+            t = b["time"]
+            if t in seen:
+                continue
+            o, h, l, c = b.get("open"), b.get("high"), b.get("low"), b.get("close")
+            if not all(isinstance(v, (int, float)) and isfinite(v) and v > 0 for v in (o, h, l, c)):
+                continue
+            seen.add(t)
+            vol = b.get("volume", 0)
+            vol = float(vol) if isinstance(vol, (int, float)) and isfinite(vol) and vol >= 0 else 0.0
+            bars.append(
+                {
+                    "time": int(t) if isinstance(t, int) else str(t),
+                    "open": round(float(o), 4),
+                    "high": round(float(h), 4),
+                    "low": round(float(l), 4),
+                    "close": round(float(c), 4),
+                    "volume": round(vol, 2),
+                }
+            )
+        clean_series[tf] = bars
+
+    def _clean_levels(items, prefix):
+        out = []
+        for idx, item in enumerate(items or [], 1):
+            if isinstance(item, dict):
+                lbl = str(item.get("label") or f"{prefix}{idx}")
+                val = round(_amount(item["price"]), 4)
+            else:
+                lbl = f"{prefix}{idx}"
+                val = round(_amount(item), 4)
+            out.append({"label": lbl, "price": val})
+        return out
+
+    sup = _clean_levels(supports, "S")
+    res = _clean_levels(resistances, "R")
+
+    chosen = default_tf if default_tf in TIMEFRAMES and clean_series[default_tf] else None
+    if chosen is None:
+        for tf in ("1Y", "6M", "1M", "5D", "1D", "3Y", "5Y"):
+            if clean_series[tf]:
+                chosen = tf
+                break
+    chosen = chosen or "1Y"
+
+    payload = dict(
+        kind="trading",
+        symbol=symbol,
+        title=title or symbol,
+        as_of=day,
+        synthetic=bool(synthetic),
+        format="html",
+        interactive_2d=True,
+        engine="lightweight-charts-4.2.3",
+        source=source,
+        subtitle=subtitle,
+        timeframes=list(TIMEFRAMES),
+        default_tf=chosen,
+        current_price=round(cur, 4) if cur is not None else None,
+        series=clean_series,
+        supports=sup,
+        resistances=res,
+    )
+    tpl = TRADING_TEMPLATE_PATH.read_text(encoding="utf-8")
+    bundle = LWC_BUNDLE_PATH.read_text(encoding="utf-8").replace("</script", "<\\/script")
+    html = (
+        tpl.replace("__ATLAS_LWC_BUNDLE__", bundle, 1)
+        .replace("__ATLAS_TRADING_DATA__", _safe_json(payload), 1)
+    )
+    return dict(payload, data=payload, html=html)
