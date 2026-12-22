@@ -33,7 +33,15 @@ def test_stdio():
         async with stdio_client(config) as streams, ClientSession(*streams) as client:
             await client.initialize()
             tools = (await client.list_tools()).tools
-            assert len(tools) == 6 and all(t.annotations.readOnlyHint for t in tools)
+            assert len(tools) == 8
+            assert {t.name for t in tools if not t.annotations.readOnlyHint} == {
+                "google_stock_lookup"
+            }
+            assert (
+                await client.call_tool(
+                    "google_watchlist", {"instruments": ["NASDAQ:GOOG"]}
+                )
+            ).isError
             assert (await client.call_tool("list_brokers", {})).structuredContent[
                 "accounts"
             ] == ["kite"]
@@ -58,7 +66,8 @@ def test_http_isolation(monkeypatch):
     tokens = ["a" * 40, "b" * 40]
     users = {
         hashlib.sha256(key.encode()).hexdigest(): {
-            "personal": {"token": "private" + key, "balance": i}
+            "personal": {"token": "private" + key, "balance": i},
+            "google_finance": {"spreadsheet_id": str(i), "sheets_key": "private" + key},
         }
         for i, key in enumerate(tokens)
     }
@@ -69,6 +78,11 @@ def test_http_isolation(monkeypatch):
         return {"data": [{"quantity": config["balance"], "user_id": "secret"}]}
 
     monkeypatch.setattr(atlas, "fetch", fake)
+    monkeypatch.setattr(
+        atlas.google_finance,
+        "quotes",
+        lambda config, *a, **kw: {"selected": config["spreadsheet_id"]},
+    )
     app = atlas.server.streamable_http_app()
 
     async def run():
@@ -89,6 +103,12 @@ def test_http_isolation(monkeypatch):
                         _,
                     ), ClientSession(r, w) as client:
                         await client.initialize()
+                        watchlist = await client.call_tool(
+                            "google_watchlist", {"instruments": ["NYSE:IBM"]}
+                        )
+                        assert watchlist.structuredContent == {
+                            "selected": str(tokens.index(key))
+                        }
                         result = await client.call_tool(
                             "account_snapshot",
                             dict(account="personal", section="holdings"),

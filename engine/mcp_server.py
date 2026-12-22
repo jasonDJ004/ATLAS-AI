@@ -21,6 +21,7 @@ from starlette.responses import PlainTextResponse
 from .broker_mcp import DIRECTORY, DesktopLogin, fetch, normalize
 from .data_provider import broker, now
 from .intelligence import analyze
+from . import google_finance
 
 accounts = ContextVar("accounts", default={})
 server = FastMCP(
@@ -37,7 +38,11 @@ LOCAL = ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorldHint=
 @server.tool(annotations=LOCAL)
 def list_brokers() -> dict[str, Any]:
     """List configured account aliases and known trading MCP projects. Availability requires a successful read."""
-    return {"accounts": list(accounts.get()), "directory": DIRECTORY}
+    return {
+        "accounts": [a for a in accounts.get() if a != "google_finance"],
+        "directory": DIRECTORY,
+        "google_finance_configured": bool(accounts.get().get("google_finance")),
+    }
 
 
 def clean(obj):
@@ -68,7 +73,7 @@ def clean(obj):
 
 async def read(account, operation, **args):
     config = accounts.get().get(account)
-    if not config:
+    if not config or account == "google_finance":
         raise ToolError("Unknown account. Check list_brokers.")
     try:
         return clean(
@@ -108,6 +113,34 @@ async def live_quotes(account: str, instruments: list[str]) -> dict[str, Any]:
         return normalize(data, instruments, account)
     except (TypeError, AttributeError):
         raise ToolError("Unsupported quote format") from None
+
+
+async def _google(instruments, *, on_demand):
+    try:
+        return await asyncio.to_thread(
+            google_finance.quotes,
+            accounts.get().get("google_finance", {}),
+            instruments,
+            on_demand=on_demand,
+        )
+    except google_finance.FinanceError as exc:
+        raise ToolError(str(exc)) from None
+
+
+@server.tool(annotations=READ)
+async def google_watchlist(instruments: list[str]) -> dict[str, Any]:
+    """Read up to 25 exchange-qualified stocks from the connected ATLAS Google Sheet. Indicative quotes only."""
+    return await _google(instruments, on_demand=False)
+
+
+@server.tool(
+    annotations=ToolAnnotations(
+        readOnlyHint=False, destructiveHint=True, openWorldHint=True
+    )
+)
+async def google_stock_lookup(instruments: list[str]) -> dict[str, Any]:
+    """Look up up to 25 supported stocks like NASDAQ:GOOG or NSE:INFY. Creates and deletes a temporary tab in an explicitly enabled dedicated Google spreadsheet. Data may be delayed."""
+    return await _google(instruments, on_demand=True)
 
 
 @server.tool(annotations=READ)
@@ -231,6 +264,13 @@ def main():
         uvicorn.run(app, host="127.0.0.1", port=8765, access_log=False, ws="none")
     else:
         bindings = json.loads(os.environ.get("ATLAS_ACCOUNTS", "{}"))
+        if "google_finance" not in bindings and os.getenv("ATLAS_GOOGLE_SHEET_ID"):
+            bindings["google_finance"] = {
+                "spreadsheet_id": os.environ["ATLAS_GOOGLE_SHEET_ID"],
+                "sheets_key": os.getenv("ATLAS_GOOGLE_SHEETS_KEY"),
+                "service_account_file": os.getenv("ATLAS_GOOGLE_SERVICE_ACCOUNT_FILE"),
+                "allow_temporary_tabs": os.getenv("ATLAS_GOOGLE_TEMP_TABS") == "1",
+            }
         if args.kite_login:
             bindings["kite"] = {"login": DesktopLogin()}
         accounts.set(bindings)
