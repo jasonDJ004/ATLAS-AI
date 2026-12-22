@@ -1,5 +1,4 @@
 import json
-from io import BytesIO
 from .storage import checked, ensure_private, private_dir, write_private
 from .data_provider import ROOT, now, read
 
@@ -9,20 +8,39 @@ def save(markdown, values=None):
     private_dir(path.parent)
     write_private(path.with_suffix(".md"), markdown)
     if values:
-        import matplotlib
+        from .visuals import render_2d_html
 
-        matplotlib.use("Agg")
-        import matplotlib.pyplot as plt
-
-        fig, ax = plt.subplots(
-            figsize=(9, max(3, len(values) * 0.4)), layout="constrained"
+        points = [
+            dict(
+                symbol=str(k),
+                issuer=str(k),
+                primary=round(float(v), 4),
+                roe_pct=0.0,
+                risk_val=0.0,
+            )
+            for k, v in values.items()
+        ]
+        payload = dict(
+            kind="peers",
+            title="Portfolio Allocation (INR)",
+            as_of=now().strftime("%d %b %Y"),
+            synthetic=False,
+            format="html",
+            interactive_2d=True,
+            data=dict(
+                symbol="",
+                industry="Portfolio",
+                primary_key="value",
+                primary_label="Market value (INR)",
+                risk_label="Weight",
+                median_primary=None,
+                premium=None,
+                points=points,
+                subtitle="Private local portfolio allocation snapshot (no PNG/PDF export).",
+                footnote="Research only · Generated locally in INR.",
+            ),
         )
-        ax.barh(list(values), list(values.values()), color="#116a74")
-        ax.set_xlabel("Market value (INR)")
-        buf = BytesIO()
-        fig.savefig(buf, format="png")
-        write_private(path.with_suffix(".png"), buf.getvalue())
-        plt.close(fig)
+        write_private(path.with_suffix(".html"), render_2d_html(payload))
     return path.with_suffix(".md")
 
 

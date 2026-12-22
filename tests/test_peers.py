@@ -67,13 +67,16 @@ def test_annual_input():
     assert row["metrics"]["eps_growth"] == 0.5
 
 
-def test_local_graph(tmp_path, monkeypatch):
-    monkeypatch.setattr(visuals, "ROOT", tmp_path)
+def test_local_graph():
     report = peer_demo()
-    path = visuals.peers(report)
-    assert path.parent == tmp_path / "reports"
-    assert path.read_bytes().startswith(b"\x89PNG")
-    assert visuals.peers(report, fmt="pdf").read_bytes().startswith(b"%PDF")
+    result = visuals.peers(report)
+    assert result["format"] == "html"
+    assert result["interactive_2d"] is True
+    assert result["kind"] == "peers"
+    assert 'id="atlas-2d-data"' in result["html"]
+    for blocked in ("png", "pdf", "svg", "jpg"):
+        with pytest.raises(ValueError):
+            visuals.peers(report, fmt=blocked)
     report["rows"][1]["metrics"]["roe"] = None
     with pytest.raises(ValueError):
         visuals.peers(report)

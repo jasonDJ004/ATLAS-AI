@@ -36,7 +36,7 @@ All three use the same Python engine, optional Rust acceleration and local repor
 2. **Research in parallel.** ORACLE checks sources and business relevance. SENTINEL independently reviews downside and portfolio exposure. Simple questions stay in the main conversation.
 3. **Compare.** Match companies by industry, reporting period and accounting basis. Discuss why a stock trades above or below its peers and identify missing evidence.
 4. **Simulate.** WHAT-IF compares the proposed purchase, an eligible alternative and cash against the current portfolio. It accounts for whole shares, estimated charges and contributions. It uses shared market paths across choices and checks cash limits and protected holdings.
-5. **Report.** ATLAS leads with the decision, dated prices, key risks and source links. It can include candlesticks or 3D charts. Critical evidence gaps lead to **WAIT FOR DATA**.
+5. **Report.** ATLAS leads with the decision, dated prices, key risks and source links. It includes live interactive 2D TradingView-style HTML charts (no PNG/PDF exports). Critical evidence gaps lead to **WAIT FOR DATA**.
 
 | Mode | Scope |
 | --- | --- |
@@ -64,7 +64,7 @@ In the fictional example above, ₹129.40 closed inside the ₹122.85–₹135.3
 | “Compare NMDC with other iron-ore miners.” | Matched peers, valuation differences and risks |
 | “Show a 15-minute chart with RSI.” | Candles, levels, moving averages and volume when matching data is available |
 | “What if I buy five shares?” | Costs and portfolio changes versus an alternative and cash |
-| “Show a 30% market crash in 3D.” | Estimated loss in rupees with cash held flat |
+| “Show a 30% market crash heatmap.” | Estimated loss in rupees with cash held flat |
 
 ## Data, portfolio and privacy
 
@@ -75,7 +75,7 @@ In the fictional example above, ₹129.40 closed inside the ₹122.85–₹135.3
 
 ## Local engine and verification
 
-Python handles finance calculations. Optional Rust code accelerates portfolio valuation and statistics in Monte Carlo runs. Python remains available as a fallback. Candlesticks and 3D charts render to local PNG or PDF. [Developer setup and Rust build](RUNBOOK.md#developer-setup)
+Python handles finance calculations. Optional Rust code accelerates portfolio valuation and statistics in Monte Carlo runs. Python remains available as a fallback. Candlesticks, sensitivity heatmaps, peer bars, and multi-agent benchmarks render as live interactive 2D HTML (PNG/PDF exports are disabled). [Developer setup and Rust build](RUNBOOK.md#developer-setup)
 
 The workspace validation passed **343 Python tests with Rust and MCP enabled and 100 Rust tests**, including **201 synthetic trading cases** for buys and sells, fees, contributions, crash exposure, cash and position limits, protected holdings and quote freshness. These cases exercise calculation and decision logic using known inputs. [Trading simulation tests](tests/test_trading_simulation.py)
 
@@ -110,7 +110,7 @@ Build the local Rust library with `python -m engine.build_native`. Screening use
 
 ## Interactive charts
 
-Use [market_chart in chat or the ATLAS web page](docs/charts.md) for 2D and rotatable 3D comparisons. Choose Session, 1M, 6M, 1Y, 3Y, 5Y or MAX and compare up to three benchmarks. The chart checks the Google watchlist or broker for quotes every minute while visible. Longer histories require authorized daily candles or imported closes.
+Use [market_chart in chat or the ATLAS web page](docs/charts.md) for interactive 2D comparisons. Choose Session, 1D, 5D, 1M, 6M, 1Y, 3Y, 5Y or MAX and compare up to three benchmarks. The chart checks the Google watchlist or broker for quotes every minute while visible. Longer histories require authorized daily candles or imported closes.
 
 ## Historical stock database and Google setup
 

@@ -8,6 +8,9 @@ mod portfolio;
 mod risk;
 mod stress;
 mod technical;
+mod valuation_models;
+mod forensics;
+mod backtest;
 use std::cmp::Ordering;
 
 // Partition once per requested rank, retaining the already partitioned prefix.

@@ -30,7 +30,7 @@ Use what_if.compare for joint comparisons. It calls monte_carlo.simulate_many wi
 
 With Rust enabled the valuation kernel takes one contiguous asset-by-path factor matrix and a portfolio-by-allocation matrix ending in cash. The kernel never modifies those inputs. Terminal buffers require eight bytes per path per distinct case, up to 32 MB for four million-path cases, plus working matrices. Prefer the standard path count unless a larger sample is useful. For local CPU comparisons use engine.bench_cpu with the same BLAS thread settings on each run.
 
-## Local 3D graphs
+## Live interactive 2D HTML charts (no PNG/PDF)
 
 Use the reference session date in ISO format. For a portfolio pass the existing snapshot's analysis or one result from what_if.compare. For a positive-EPS stock use the dated reference close, trailing per-share earnings and three justified increasing P/E assumptions. Do not pass stale evidence as current or infer missing valuations. Explain the assumptions and cite their sources separately.
 
@@ -41,7 +41,7 @@ from engine.reporting import visual_brief
 stock = dict(symbol="DEMO", price=100, eps=10, multiples=(8, 10, 12))
 view = visual_brief("2026-01-01", stock=stock, synthetic=True)
 print(view["brief"], view["chart"])
-risk = visual_brief("2026-01-01", scenario={"invested_value": 500}, synthetic=True, fmt="pdf")
+risk = visual_brief("2026-01-01", scenario={"invested_value": 500}, synthetic=True, fmt="html")
 ```
 
 The valuation surface covers EPS changes from −30% to +20%. Markers assume a 20% EPS cut at the low multiple, then flat EPS at the middle and high multiples. Stress markers use 100% of the invested value and 10%, 20% and 30% price shocks. They exclude cash, taxes and fees. Each result includes exact numeric scenarios. Changes to the date, inputs, synthetic flag or output type produce a different file. Cache hits do not refresh market evidence. Remove obsolete charts from reports when no longer required.
@@ -64,7 +64,7 @@ chart = peers(result)
 2. Each row requires symbol (NSE: or BSE:), issuer (stable company ID shared across listings), sector, industry, model (company or lender), basis (consolidated or standalone), period (same end date and duration), as_of (common price session YYYY-MM-DD), published (latest disclosure date used), source (HTTPS), and metrics. Verify the issuer, financial period, publication time and price sources independently. Include all links in chat. The engine validates input consistency but cannot authenticate a URL or discover the universe alone.
 3. Use engine.peers.annual_row(symbol, records, price, **metadata) with engine.fundamentals inputs or supply matching metric keys directly. Rates are fractions. Align earnings periods, corporate actions, multiples and currency. For trailing metrics label the full interval. Do not compare historical FY multiples against trailing multiples. Use negative or missing P/E as unavailable.
 4. Run engine.peers.compare_sector(target, universe). Report excluded names with reasons. Each metric needs two usable peers for an unweighted median. The target is excluded. The premium equals target multiple divided by peer median minus one. A negative value indicates a discount. Use stats for valid counts and markdown(result) for the compact table. Never override freshness, suitability or risk checks.
-5. Use engine.visuals.peers(result) for PNG or pass fmt="pdf". The three axes use P/E, ROE and D/E for ordinary companies, or P/B, ROE and GNPA for lenders. If the axes lack data or there are more than five peers, use the table and disclose limitations.
+5. Use engine.visuals.peers(result, fmt="html") for live interactive 2D HTML (static PNG/PDF disabled). The three axes use P/E, ROE and D/E for ordinary companies, or P/B, ROE and GNPA for lenders. If the axes lack data or there are more than five peers, use the table and disclose limitations.
 
 ## Local candlesticks
 
@@ -72,11 +72,11 @@ Use the following from the project root with an authorized data frame. The sourc
 
 ```python
 from engine.candles import candles
-view = candles(symbol, bars, source=source_label, interval="1D", count=90, fmt="png")
+view = candles(symbol, bars, source=source_label, interval="1D", count=90, fmt="html")
 print(view["brief"], view["chart"])
 ```
 
-Supply ascending, unique completed bar timestamps in a pandas DatetimeIndex and lowercase open, high, low, close and volume columns. Naive timestamps are interpreted in IST. Use consistent split and bonus adjustments. Verify the symbol, period, exchange calendar, source, completeness and observation times independently. Interval is a label for the input frequency, with no resampling. Accepted values are 1m, 5m, 15m, 30m, 1h, 1D, 1W and 1M. Request enough history before the visible window for moving averages and RSI. Fewer than 15 closes leave RSI unavailable. The last bar is a historical observation, never evidence of a live connection. Use fmt="pdf" for print. The cache key includes timestamps, displayed candles, calculated indicators and labels. Keep real charts inside reports/.
+Supply ascending, unique completed bar timestamps in a pandas DatetimeIndex and lowercase open, high, low, close and volume columns. Naive timestamps are interpreted in IST. Use consistent split and bonus adjustments. Verify the symbol, period, exchange calendar, source, completeness and observation times independently. Interval is a label for the input frequency, with no resampling. Accepted values are 1m, 5m, 15m, 30m, 1h, 1D, 1W and 1M. Request enough history before the visible window for moving averages and RSI. Fewer than 15 closes leave RSI unavailable. The last bar is a historical observation, never evidence of a live connection. Static PNG/PDF exports are disabled; use fmt="html". The cache key includes timestamps, displayed candles, calculated indicators and labels. Keep real charts inside reports/.
 
 
 ## Automatic support and resistance

@@ -157,6 +157,67 @@ def _load_extended():
     )
     pos_fn.restype = ctypes.c_int
 
+    dcf_fn = library.atlas_dcf_v1
+    dcf_fn.argtypes = (
+        ctypes.c_double,
+        ctypes.c_double,
+        ctypes.c_double,
+        ctypes.c_double,
+        ctypes.c_size_t,
+        ctypes.c_double,
+        ctypes.c_double,
+        rw1,
+    )
+    dcf_fn.restype = ctypes.c_int
+
+    rdcf_fn = library.atlas_reverse_dcf_v1
+    rdcf_fn.argtypes = dcf_fn.argtypes
+    rdcf_fn.restype = ctypes.c_int
+
+    ddm_fn = library.atlas_ddm_v1
+    ddm_fn.argtypes = (
+        ctypes.c_double,
+        ctypes.c_double,
+        ctypes.c_double,
+        ctypes.c_double,
+        ctypes.c_size_t,
+        rw1,
+    )
+    ddm_fn.restype = ctypes.c_int
+
+    pio_fn = library.atlas_piotroski_v1
+    pio_fn.argtypes = (ro1, rw1)
+    pio_fn.restype = ctypes.c_int
+
+    alt_fn = library.atlas_altman_z_v1
+    alt_fn.argtypes = (
+        ctypes.c_double,
+        ctypes.c_double,
+        ctypes.c_double,
+        ctypes.c_double,
+        ctypes.c_double,
+        ctypes.c_double,
+        ctypes.c_double,
+        rw1,
+    )
+    alt_fn.restype = ctypes.c_int
+
+    ben_fn = library.atlas_beneish_m_v1
+    ben_fn.argtypes = (ro1, rw1)
+    ben_fn.restype = ctypes.c_int
+
+    bt_fn = library.atlas_backtest_v1
+    bt_fn.argtypes = (
+        ro1,
+        ro1,
+        ctypes.c_size_t,
+        ctypes.c_double,
+        ctypes.c_double,
+        ctypes.c_double,
+        rw1,
+    )
+    bt_fn.restype = ctypes.c_int
+
     return dict(
         mc=mc_fn,
         technical=tech_fn,
@@ -166,6 +227,13 @@ def _load_extended():
         stress=stress_fn,
         tx_costs=tx_fn,
         position_size=pos_fn,
+        dcf=dcf_fn,
+        reverse_dcf=rdcf_fn,
+        ddm=ddm_fn,
+        piotroski=pio_fn,
+        altman_z=alt_fn,
+        beneish_m=ben_fn,
+        backtest=bt_fn,
     )
 
 
@@ -407,4 +475,153 @@ def position_size(
     for k in ("affordable_qty", "risk_capped_qty", "vol_capped_qty"):
         result[k] = int(result[k])
     return result
+
+
+def dcf(fcf0, growth, terminal_growth, wacc, years=5, net_debt=0.0, shares=1.0, backend="auto"):
+    """2-stage DCF intrinsic value in Rust; returns dict or None."""
+    kernel = _ext_kernel("dcf", backend)
+    if kernel is None:
+        return None
+    out = np.empty(5, dtype=np.float64)
+    if kernel(
+        float(fcf0),
+        float(growth),
+        float(terminal_growth),
+        float(wacc),
+        int(years),
+        float(net_debt),
+        float(shares),
+        out,
+    ):
+        raise ValueError("Invalid DCF inputs")
+    return dict(
+        zip(
+            ("pv_stage", "pv_terminal", "enterprise_value", "equity_value", "per_share_value"),
+            out.tolist(),
+        )
+    )
+
+
+def reverse_dcf(price, fcf0, terminal_growth, wacc, years=5, net_debt=0.0, shares=1.0, backend="auto"):
+    """Solve market-implied FCF growth rate embedded in `price`; returns float or None."""
+    kernel = _ext_kernel("reverse_dcf", backend)
+    if kernel is None:
+        return None
+    out = np.empty(1, dtype=np.float64)
+    if kernel(
+        float(price),
+        float(fcf0),
+        float(terminal_growth),
+        float(wacc),
+        int(years),
+        float(net_debt),
+        float(shares),
+        out,
+    ):
+        raise ValueError("Price out of DCF bracket or invalid inputs")
+    return float(out[0])
+
+
+def ddm(dps0, growth, terminal_growth, coe, years=5, backend="auto"):
+    """Gordon / 2-stage Dividend Discount Model in Rust; returns float or None."""
+    kernel = _ext_kernel("ddm", backend)
+    if kernel is None:
+        return None
+    out = np.empty(1, dtype=np.float64)
+    if kernel(float(dps0), float(growth), float(terminal_growth), float(coe), int(years), out):
+        raise ValueError("Invalid DDM inputs")
+    return float(out[0])
+
+
+def piotroski_f(values, backend="auto"):
+    """Compute Piotroski F-Score (0..9) from 14 fundamental ratios; returns dict or None."""
+    kernel = _ext_kernel("piotroski", backend)
+    if kernel is None:
+        return None
+    arr = np.ascontiguousarray(values, dtype=np.float64)
+    if arr.shape != (14,):
+        raise ValueError("Expected 14 floats for Piotroski F-Score")
+    out = np.empty(4, dtype=np.float64)
+    if kernel(arr, out):
+        raise ValueError("Invalid Piotroski inputs")
+    return dict(
+        score=int(out[0]),
+        profitability=int(out[1]),
+        leverage_liquidity=int(out[2]),
+        efficiency=int(out[3]),
+    )
+
+
+def altman_z(
+    working_capital,
+    retained_earnings,
+    ebit,
+    market_cap,
+    revenue,
+    total_assets,
+    total_liabilities,
+    backend="auto",
+):
+    """Compute Altman Z-Score & distress zone in Rust; returns dict or None."""
+    kernel = _ext_kernel("altman_z", backend)
+    if kernel is None:
+        return None
+    out = np.empty(2, dtype=np.float64)
+    if kernel(
+        float(working_capital),
+        float(retained_earnings),
+        float(ebit),
+        float(market_cap),
+        float(revenue),
+        float(total_assets),
+        float(total_liabilities),
+        out,
+    ):
+        raise ValueError("Invalid Altman Z inputs")
+    zone = {0: "distress", 1: "grey", 2: "safe"}.get(int(out[1]), "unknown")
+    return dict(z_score=float(out[0]), zone=zone)
+
+
+def beneish_m(ratios, backend="auto"):
+    """Compute Beneish M-Score from 8 classic ratios; returns dict or None."""
+    kernel = _ext_kernel("beneish_m", backend)
+    if kernel is None:
+        return None
+    arr = np.ascontiguousarray(ratios, dtype=np.float64)
+    if arr.shape != (8,):
+        raise ValueError("Expected 8 ratios for Beneish M-Score")
+    out = np.empty(2, dtype=np.float64)
+    if kernel(arr, out):
+        raise ValueError("Invalid Beneish inputs")
+    return dict(m_score=float(out[0]), flag=bool(out[1] > 0.5))
+
+
+def backtest(returns, positions, initial_capital=100_000.0, cost_bps=15.0, rf_annual=0.06, backend="auto"):
+    """Run point-in-time walk-forward backtest in Rust; returns dict or None."""
+    kernel = _ext_kernel("backtest", backend)
+    if kernel is None:
+        return None
+    r_arr = np.ascontiguousarray(returns, dtype=np.float64)
+    p_arr = np.ascontiguousarray(positions, dtype=np.float64)
+    if r_arr.ndim != 1 or p_arr.shape != r_arr.shape:
+        raise ValueError("returns and positions must be equal-length 1D sequences")
+    out = np.empty(9, dtype=np.float64)
+    if kernel(r_arr, p_arr, len(r_arr), float(initial_capital), float(cost_bps), float(rf_annual), out):
+        raise ValueError("Invalid backtest inputs")
+    return dict(
+        zip(
+            (
+                "final_equity",
+                "total_return",
+                "cagr",
+                "ann_vol",
+                "sharpe",
+                "sortino",
+                "max_drawdown",
+                "win_rate",
+                "turnover",
+            ),
+            out.tolist(),
+        )
+    )
 

@@ -39,7 +39,10 @@ def test_history_before_crop(bars):
 
 def test_cache(bars, monkeypatch):
     demo = candle_demo()
-    assert demo["chart"].read_bytes().startswith(b"\x89PNG")
+    content = demo["chart"].read_text(encoding="utf-8")
+    assert demo["format"] == "html"
+    assert demo["interactive_2d"] is True
+    assert "LightweightCharts" in content
     assert "Synthetic" in demo["brief"]
     monkeypatch.setattr(
         candles, "_draw", lambda *args: pytest.fail("unexpected rendering")
@@ -47,15 +50,21 @@ def test_cache(bars, monkeypatch):
     assert candle_demo() == demo
 
 
-def test_intraday_pdf(bars):
+def test_intraday_html_and_blocked_static(bars):
     short = bars.iloc[:6].copy()
     short.index = pd.date_range("2025-01-02 03:45", periods=6, freq="5min", tz="UTC")
     result = candles.candles(
-        "NSE:TEST", short, interval="5m", fmt="pdf", source="fixture", synthetic=True
+        "NSE:TEST", short, interval="5m", fmt="html", source="fixture", synthetic=True
     )
-    assert result["chart"].read_bytes().startswith(b"%PDF")
+    assert result["chart"].suffix == ".html"
+    assert "LightweightCharts" in result["chart"].read_text(encoding="utf-8")
     assert "09:40 IST" in result["brief"]
     assert result["latest"]["rsi"] is None
+    for blocked in ("png", "pdf", "svg", "jpg"):
+        with pytest.raises(ValueError):
+            candles.candles(
+                "NSE:TEST", short, interval="5m", fmt=blocked, source="fixture", synthetic=True
+            )
     with pytest.raises(ValueError):
         candles.prepare(short, "15m")
 

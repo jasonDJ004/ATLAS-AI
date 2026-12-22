@@ -146,7 +146,9 @@ def test_files(tmp_path, monkeypatch):
     monkeypatch.setattr(reporting, "ROOT", tmp_path)
     (tmp_path / "memory").mkdir()
     reporting.log("lessons", note="fixture")
-    assert reporting.save("Synthetic", {"A": 1}).with_suffix(".png").exists()
+    out = reporting.save("Synthetic", {"A": 1})
+    assert out.with_suffix(".html").exists()
+    assert not out.with_suffix(".png").exists()
 
 
 def test_import_pledged():

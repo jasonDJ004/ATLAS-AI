@@ -164,9 +164,13 @@
   .ohlc-bar .sma { color: var(--amber); font-weight: 700; }
   .ohlc-bar .ema { color: var(--sky); font-weight: 700; }
 
-  /* Chart viewport */
-  .chart-wrap { position: relative; width: 100%; height: 340px; background: var(--surface); }
+  /* Chart viewport & synchronized indicator sub-panes */
+  .chart-wrap { position: relative; width: 100%; height: 320px; background: var(--surface); }
   #chart { width: 100%; height: 100%; }
+  .sub-pane { display: none; position: relative; width: 100%; height: 112px; background: var(--surface); border-top: 1px solid var(--border); }
+  .sub-pane.open { display: block; }
+  .sub-label { position: absolute; top: 4px; left: 10px; z-index: 4; font-size: 10px; font-weight: 700; color: var(--muted); pointer-events: none; background: rgba(13,21,38,0.65); padding: 1px 6px; border-radius: 4px; }
+  [data-theme="light"] .sub-label { background: rgba(255,255,255,0.82); }
   .empty-note {
     position: absolute; inset: 0; display: none;
     align-items: center; justify-content: center;
@@ -263,11 +267,14 @@
       <button class="tbtn" id="btn-bb" type="button">BB</button>
       <button class="tbtn on-sr" id="btn-sr" type="button">S/R</button>
       <button class="tbtn on-vol" id="btn-vol" type="button">Vol</button>
+      <button class="tbtn" id="btn-rsi" type="button">RSI</button>
+      <button class="tbtn" id="btn-macd" type="button">MACD</button>
       <div class="pill-group" title="Zoom chart">
         <button class="pill" id="btn-zout" type="button" title="Zoom out (−)">−</button>
         <button class="pill" id="btn-zin" type="button" title="Zoom in (+)">+</button>
         <button class="pill" id="btn-fit" type="button" title="Reset zoom (0)">Fit</button>
       </div>
+      <button class="tbtn" id="btn-save" type="button" title="Download self-contained HTML snapshot (no PNG/PDF)">Save HTML</button>
       <button class="tbtn" id="btn-theme" type="button">Light</button>
     </div>
   </div>
@@ -277,6 +284,14 @@
   <div class="chart-wrap">
     <div id="chart"></div>
     <div class="empty-note" id="empty-note">No verified bars for this timeframe.</div>
+  </div>
+  <div class="sub-pane" id="rsi-pane">
+    <span class="sub-label" id="rsi-pane-label">RSI(14)</span>
+    <div id="rsi-chart" style="width:100%;height:100%"></div>
+  </div>
+  <div class="sub-pane" id="macd-pane">
+    <span class="sub-label" id="macd-pane-label">MACD(12,26,9)</span>
+    <div id="macd-chart" style="width:100%;height:100%"></div>
   </div>
 
   <!-- Volatility, RSI, Exchange & Buy/Sell Order-Flow Telemetry -->
@@ -718,10 +733,17 @@
       })));
     }
 
+    if (Array.isArray(payload.markers) && payload.markers.length && priceSeries.setMarkers) {
+      const validTimes = new Set(currentBars.map((b) => b.time));
+      const ms = payload.markers.filter((m) => validTimes.has(m.time));
+      if (ms.length) priceSeries.setMarkers(ms);
+    }
+
     drawSRLines();
     renderHeader(currentBars);
     renderPulse(currentBars);
     chart.timeScale().fitContent();
+    if (window.__atlasPanesReady) renderSubPanes();
   }
 
   chart.subscribeCrosshairMove((param) => {
@@ -748,6 +770,150 @@
   document.getElementById("btn-bb").onclick = (e) => { showBB = !showBB; e.currentTarget.classList.toggle("on-bb", showBB); loadSeries(); };
   document.getElementById("btn-sr").onclick = (e) => { showSR = !showSR; e.currentTarget.classList.toggle("on-sr", showSR); drawSRLines(); };
   document.getElementById("btn-vol").onclick = (e) => { showVol = !showVol; e.currentTarget.classList.toggle("on-vol", showVol); loadSeries(); };
+  let showRSI = false;
+  let showMACD = false;
+  let rsiChart = null, macdChart = null;
+  let rsiLine = null, macdLine = null, macdSig = null, macdHist = null;
+  let syncingRange = false;
+
+  function calcRSISeries(bars, n = 14) {
+    if (bars.length <= n) return [];
+    let gains = 0, losses = 0;
+    for (let i = 1; i <= n; i++) {
+      const d = bars[i].close - bars[i - 1].close;
+      if (d > 0) gains += d; else losses -= d;
+    }
+    let avgG = gains / n, avgL = losses / n;
+    const out = [{ time: bars[n].time, value: avgL === 0 ? (avgG === 0 ? 50 : 100) : 100 - 100 / (1 + avgG / avgL) }];
+    for (let i = n + 1; i < bars.length; i++) {
+      const d = bars[i].close - bars[i - 1].close;
+      avgG = (avgG * (n - 1) + Math.max(0, d)) / n;
+      avgL = (avgL * (n - 1) + Math.max(0, -d)) / n;
+      out.push({ time: bars[i].time, value: avgL === 0 ? (avgG === 0 ? 50 : 100) : 100 - 100 / (1 + avgG / avgL) });
+    }
+    return out;
+  }
+
+  function calcMACDSeries(bars, fast = 12, slow = 26, sig = 9) {
+    if (bars.length < slow + sig) return { macd: [], signal: [], hist: [] };
+    const eFast = calcEMA(bars, fast);
+    const eSlow = calcEMA(bars, slow);
+    const slowMap = new Map(eSlow.map((p) => [p.time, p.value]));
+    const macdRaw = [];
+    eFast.forEach((p) => {
+      if (slowMap.has(p.time)) macdRaw.push({ time: p.time, close: p.value - slowMap.get(p.time) });
+    });
+    const sigPts = calcEMA(macdRaw, sig);
+    const sigMap = new Map(sigPts.map((p) => [p.time, p.value]));
+    const macd = [], signal = [], hist = [];
+    macdRaw.forEach((p) => {
+      if (sigMap.has(p.time)) {
+        const s = sigMap.get(p.time);
+        const h = p.close - s;
+        macd.push({ time: p.time, value: p.close });
+        signal.push({ time: p.time, value: s });
+        hist.push({ time: p.time, value: h, color: h >= 0 ? css("--bull") : css("--bear") });
+      }
+    });
+    return { macd, signal, hist };
+  }
+
+  function makeSubChart(el) {
+    const sc = LightweightCharts.createChart(el, {
+      layout: { background: { type: "solid", color: css("--surface") }, textColor: css("--muted"), fontSize: 10 },
+      grid: { vertLines: { color: css("--grid") }, horzLines: { color: css("--grid") } },
+      crosshair: { mode: LightweightCharts.CrosshairMode.Normal },
+      rightPriceScale: { borderColor: css("--border") },
+      timeScale: { borderColor: css("--border"), timeVisible: true, secondsVisible: false },
+    });
+    sc.timeScale().subscribeVisibleLogicalRangeChange((r) => {
+      if (syncingRange || !r) return;
+      syncingRange = true;
+      chart.timeScale().setVisibleLogicalRange(r);
+      if (rsiChart && sc !== rsiChart) rsiChart.timeScale().setVisibleLogicalRange(r);
+      if (macdChart && sc !== macdChart) macdChart.timeScale().setVisibleLogicalRange(r);
+      syncingRange = false;
+    });
+    return sc;
+  }
+
+  function renderSubPanes() {
+    const rsiPane = document.getElementById("rsi-pane");
+    const macdPane = document.getElementById("macd-pane");
+    rsiPane.classList.toggle("open", showRSI);
+    macdPane.classList.toggle("open", showMACD);
+
+    if (showRSI) {
+      if (!rsiChart) rsiChart = makeSubChart(document.getElementById("rsi-chart"));
+      if (rsiLine) { try { rsiChart.removeSeries(rsiLine); } catch (_) {} rsiLine = null; }
+      rsiChart.applyOptions({
+        layout: { background: { type: "solid", color: css("--surface") }, textColor: css("--muted") },
+        grid: { vertLines: { color: css("--grid") }, horzLines: { color: css("--grid") } },
+      });
+      const pts = calcRSISeries(currentBars, 14);
+      rsiLine = rsiChart.addLineSeries({ color: css("--violet"), lineWidth: 1.6, priceLineVisible: false });
+      rsiLine.setData(pts);
+      rsiLine.createPriceLine({ price: 70, color: css("--bear"), lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: "OB" });
+      rsiLine.createPriceLine({ price: 30, color: css("--bull"), lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: "OS" });
+      const lastR = pts.length ? pts[pts.length - 1].value.toFixed(1) : "—";
+      document.getElementById("rsi-pane-label").textContent = `RSI(14): ${lastR}`;
+      const rEl = document.getElementById("rsi-chart").getBoundingClientRect();
+      if (rEl.width > 0) rsiChart.applyOptions({ width: rEl.width, height: rEl.height });
+      rsiChart.timeScale().fitContent();
+    }
+
+    if (showMACD) {
+      if (!macdChart) macdChart = makeSubChart(document.getElementById("macd-chart"));
+      [macdLine, macdSig, macdHist].forEach((s) => { if (s) try { macdChart.removeSeries(s); } catch (_) {} });
+      macdLine = macdSig = macdHist = null;
+      macdChart.applyOptions({
+        layout: { background: { type: "solid", color: css("--surface") }, textColor: css("--muted") },
+        grid: { vertLines: { color: css("--grid") }, horzLines: { color: css("--grid") } },
+      });
+      const m = calcMACDSeries(currentBars, 12, 26, 9);
+      macdHist = macdChart.addHistogramSeries({ priceLineVisible: false });
+      macdLine = macdChart.addLineSeries({ color: css("--sky"), lineWidth: 1.5, priceLineVisible: false });
+      macdSig = macdChart.addLineSeries({ color: css("--amber"), lineWidth: 1.2, priceLineVisible: false });
+      macdHist.setData(m.hist);
+      macdLine.setData(m.macd);
+      macdSig.setData(m.signal);
+      const lastM = m.macd.length ? m.macd[m.macd.length - 1].value.toFixed(2) : "—";
+      document.getElementById("macd-pane-label").textContent = `MACD(12,26,9): ${lastM}`;
+      const mEl = document.getElementById("macd-chart").getBoundingClientRect();
+      if (mEl.width > 0) macdChart.applyOptions({ width: mEl.width, height: mEl.height });
+      macdChart.timeScale().fitContent();
+    }
+  }
+
+  chart.timeScale().subscribeVisibleLogicalRangeChange((r) => {
+    if (syncingRange || !r) return;
+    syncingRange = true;
+    if (rsiChart && showRSI) rsiChart.timeScale().setVisibleLogicalRange(r);
+    if (macdChart && showMACD) macdChart.timeScale().setVisibleLogicalRange(r);
+    syncingRange = false;
+  });
+
+  document.getElementById("btn-rsi").onclick = (e) => {
+    showRSI = !showRSI;
+    e.currentTarget.classList.toggle("on-bb", showRSI);
+    renderSubPanes();
+  };
+  document.getElementById("btn-macd").onclick = (e) => {
+    showMACD = !showMACD;
+    e.currentTarget.classList.toggle("on-ema", showMACD);
+    renderSubPanes();
+  };
+  document.getElementById("btn-save").onclick = () => {
+    const html = "<!doctype html>\n" + document.documentElement.outerHTML;
+    const blob = new Blob([html], { type: "text/html;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${(payload.symbol || "atlas").replace(/[^A-Za-z0-9_-]/g, "_")}_${activeTf}.html`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
   function zoomBy(factor) {
     if (!currentBars.length) return;
     const ts = chart.timeScale();
@@ -786,17 +952,28 @@
     e.currentTarget.textContent = theme === "dark" ? "Light" : "Dark";
     applyChartTheme();
     loadSeries();
+    renderSubPanes();
   };
 
   function resize() {
     const r = container.getBoundingClientRect();
     if (r.width > 0 && r.height > 0) chart.applyOptions({ width: r.width, height: r.height });
+    if (rsiChart && showRSI) {
+      const rr = document.getElementById("rsi-chart").getBoundingClientRect();
+      if (rr.width > 0 && rr.height > 0) rsiChart.applyOptions({ width: rr.width, height: rr.height });
+    }
+    if (macdChart && showMACD) {
+      const mr = document.getElementById("macd-chart").getBoundingClientRect();
+      if (mr.width > 0 && mr.height > 0) macdChart.applyOptions({ width: mr.width, height: mr.height });
+    }
   }
   window.addEventListener("resize", resize);
   if (typeof ResizeObserver !== "undefined") new ResizeObserver(resize).observe(container);
 
+  window.__atlasPanesReady = true;
   renderTfButtons();
   loadSeries();
+  renderSubPanes();
   resize();
 })();
 </script>

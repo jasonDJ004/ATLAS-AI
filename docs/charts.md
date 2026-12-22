@@ -49,6 +49,6 @@ Reserve the `charts` object within each user's ATLAS_USERS account map or the de
 
 Choose Session, 1M, 6M, 1Y, 3Y, 5Y or MAX. Historical ranges end at the last available primary observation. MAX means all available history. Missing history is flagged. The chart requests fresh quotes every 60 seconds while visible. This interval is independent of the provider's data delay. Refresh reloads history outside Session. Verify each source and observation timestamp, particularly when markets are closed.
 
-Drag in 3D to rotate, scroll to zoom and use Reset to restore the view. Inspect prices by hovering, tapping or using arrow keys on the plot. Toggle comparison series in the legend. Switch between price and return with only one series visible.
+Scroll or pinch to zoom, use − / + / Fit controls, and double-click to reset the view (2D only; no PNG/PDF export). Inspect prices by hovering, tapping or using arrow keys on the plot. Toggle comparison series in the legend. Switch between price and return with only one series visible.
 
 Comparisons use overlapping observation dates and local-currency percentage changes from the first shared observation. The latest dated mark may replace a same-day close. Differences in closing times, currency and dividends can affect interpretation. The table shows start and end values, highs and lows of sampled prices and peak-to-trough drawdown. The difference against the first visible comparison is in percentage points.

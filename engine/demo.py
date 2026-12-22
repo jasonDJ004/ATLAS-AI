@@ -82,7 +82,7 @@ def peer_demo():
     )
 
 
-def candle_demo(fmt="png"):
+def candle_demo(fmt="html"):
     """Seeded fictional OHLCV, independent of all personal state."""
     import numpy as np
     import pandas as pd
