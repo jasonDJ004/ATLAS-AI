@@ -21,7 +21,7 @@ from starlette.responses import PlainTextResponse
 from .broker_mcp import DIRECTORY, DesktopLogin, fetch, normalize
 from .data_provider import broker, now
 from .intelligence import analyze
-from . import chart, google_finance, google_setup, market_data
+from . import chart, daily, daily_app, google_finance, google_setup, market_data
 
 accounts = ContextVar("accounts", default={})
 server = FastMCP(
@@ -40,7 +40,7 @@ def list_brokers() -> dict[str, Any]:
     """List configured account aliases and known trading MCP projects. Availability requires a successful read."""
     return {
         "accounts": [
-            a for a in accounts.get() if a not in ("google_finance", "charts")
+            a for a in accounts.get() if a not in ("google_finance", "charts", "daily")
         ],
         "directory": DIRECTORY,
         "google_finance_configured": bool(accounts.get().get("google_finance")),
@@ -75,7 +75,7 @@ def clean(obj):
 
 async def read(account, operation, **args):
     config = accounts.get().get(account)
-    if not config or account in ("google_finance", "charts"):
+    if not config or account in ("google_finance", "charts", "daily"):
         raise ToolError("Unknown account. Check list_brokers.")
     try:
         return clean(
@@ -229,6 +229,7 @@ async def stored_prices(symbol: str, limit: int = 30) -> dict[str, Any]:
 
 
 chart.register(server, accounts, google_watchlist, live_quotes, daily_history)
+daily_app.register(server, accounts, live_quotes)
 
 
 class AccountGateway:
@@ -249,7 +250,7 @@ class AccountGateway:
         if scope["type"] == "lifespan":
             return await self.app(scope, receive, send)
         # The static shell contains no user data. All data routes still require a bearer key.
-        if scope["method"] == "GET" and scope["path"] == "/charts":
+        if scope["method"] == "GET" and scope["path"] in ("/charts", "/daily"):
             return await self.app(scope, receive, send)
         headers = Request(scope).headers
         auth = headers.getlist("authorization")
@@ -301,6 +302,7 @@ def main():
         bindings.setdefault("charts", {}).setdefault("database", str(market_data.DB))
         if args.kite_login:
             bindings["kite"] = {"login": DesktopLogin()}
+        bindings.setdefault("daily", daily.desktop())
         accounts.set(bindings)
         server.run()
 

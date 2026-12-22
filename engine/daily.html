@@ -1,0 +1,795 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>ATLAS · Daily brief</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      :root {
+        --ink: #122f38;
+        --muted: #536971;
+        --line: #d7e1df;
+        --bg: #f1f5f3;
+        --paper: white;
+        --up: #006d52;
+        --down: #ad383a;
+        --accent: #b7f3be;
+        color-scheme: light;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          color-scheme: dark;
+          --ink: #eff8f5;
+          --muted: #a1bbb8;
+          --line: #284346;
+          --bg: #0a191d;
+          --paper: #10252a;
+          --up: #7be3bb;
+          --down: #ffa69e;
+        }
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font:
+          14px/1.5 system-ui,
+          sans-serif;
+        font-variant-numeric: tabular-nums;
+      }
+      main {
+        max-width: 1120px;
+        margin: auto;
+        padding: clamp(10px, 2vw, 24px);
+      }
+      header,
+      form,
+      .row,
+      nav {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      header {
+        font-weight: 800;
+        letter-spacing: 2px;
+        font-size: 12px;
+        margin: 6px 0 14px;
+      }
+      form,
+      nav {
+        justify-content: flex-start;
+        gap: 8px;
+      }
+      form {
+        margin: 14px 0;
+      }
+      input,
+      button {
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        color: inherit;
+        background: var(--paper);
+        padding: 9px 12px;
+        font: inherit;
+        min-width: 0;
+      }
+      button {
+        font-weight: 600;
+        cursor: pointer;
+      }
+      button:hover,
+      button:focus-visible {
+        border-color: var(--up);
+      }
+      button[aria-selected="true"],
+      button[type="submit"] {
+        background: #173f42;
+        color: white;
+      }
+      input[type="number"] {
+        width: 75px;
+      }
+      input[type="range"] {
+        width: 100%;
+        padding: 0;
+        accent-color: var(--up);
+      }
+      input[type="checkbox"] {
+        accent-color: var(--up);
+      }
+      input[type="password"],
+      #symbols {
+        flex: 1 1 164px;
+      }
+      #status,
+      small,
+      footer,
+      label,
+      p {
+        font-size: 13px;
+        color: var(--muted);
+        letter-spacing: 0;
+        font-weight: 450;
+      }
+      p {
+        margin: 6px 0;
+      }
+      h1 {
+        font-size: clamp(24px, 4vw, 34px);
+        letter-spacing: -1px;
+        line-height: 1.15;
+        margin: 0;
+      }
+      h2 {
+        font-size: 17px;
+        margin: 0 0 10px;
+        letter-spacing: -0.3px;
+      }
+      section,
+      article {
+        background: var(--paper);
+        padding: 18px;
+        border-radius: 14px;
+        border: 1px solid var(--line);
+        min-width: 0;
+      }
+      section,
+      nav,
+      footer {
+        margin-top: 14px;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+        gap: 12px;
+        margin-top: 14px;
+      }
+      .hero {
+        background: #10393e;
+        color: white;
+        border: none;
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 182px), 1fr));
+        gap: 18px;
+        padding: 22px;
+      }
+      .hero small,
+      .hero p {
+        color: #c2deda;
+      }
+      .hero b {
+        font-size: clamp(19px, 2.3vw, 27px);
+        letter-spacing: -0.6px;
+        display: block;
+      }
+      .hero .up {
+        color: var(--accent);
+      }
+      .hero .down {
+        color: #ffb6a7;
+      }
+      .up {
+        color: var(--up);
+      }
+      .down {
+        color: var(--down);
+      }
+      #alerts p,
+      #warning:not(:empty) {
+        padding: 9px 12px;
+        border-left: 3px solid #d89b32;
+        background: #f4b74016;
+        color: var(--ink);
+        font-size: 13px;
+      }
+      .scroll {
+        overflow: auto;
+      }
+      table {
+        border-collapse: collapse;
+        white-space: nowrap;
+        font-size: 13px;
+        width: 100%;
+      }
+      th,
+      td {
+        padding: 10px 8px;
+        border-bottom: 1px solid var(--line);
+        text-align: right;
+      }
+      th {
+        font-size: 12px;
+        color: var(--muted);
+        font-weight: 550;
+      }
+      td:first-child,
+      th:first-child {
+        text-align: left;
+        font-weight: 650;
+      }
+      .track {
+        background: var(--bg);
+        height: 7px;
+        border-radius: 8px;
+        margin: 5px 0 10px;
+        overflow: hidden;
+      }
+      .fill {
+        height: 100%;
+        background: var(--up);
+      }
+      #loss {
+        font-size: 24px;
+        font-weight: 650;
+      }
+      canvas {
+        vertical-align: middle;
+        width: 100px;
+        height: 30px;
+      }
+      footer {
+        overflow-wrap: anywhere;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      @media (max-width: 600px) {
+        section,
+        article,
+        .hero {
+          padding: 13px;
+        }
+        .hero {
+          grid-template-columns: 1fr 1fr;
+          gap: 12px;
+        }
+        .hero b {
+          font-size: 17px;
+        }
+        button {
+          padding: 7px 9px;
+        }
+        form {
+          gap: 6px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        ◢ ATLAS &nbsp; / &nbsp; DAILY BRIEF
+        <span id="status" role="status">Private session</span>
+      </header>
+      <div class="row">
+        <h1>Portfolio overview</h1>
+        <strong id="dates"></strong>
+      </div>
+      <form id="controls">
+        <input
+          id="key"
+          type="password"
+          required
+          autocomplete="off"
+          placeholder="ATLAS access key"
+          aria-label="ATLAS access key"
+        />
+        <input
+          id="symbols"
+          placeholder="Saved list or INFY, TCS"
+          aria-label="Watchlist symbols"
+        />
+        <label
+          >Move %
+          <input type="number" min="0.01" step="any" id="move" placeholder="3"
+        /></label>
+        <label
+          >Volume ×
+          <input
+            type="number"
+            min="0.01"
+            step="any"
+            id="multiple"
+            placeholder="2"
+        /></label>
+        <label><input type="checkbox" id="portfolio" checked /> Holdings</label>
+        <input
+          id="broker"
+          placeholder="Optional broker alias"
+          aria-label="Send held symbols to this broker for quotes"
+          title="Optional. Sends holding symbols to this broker for fresh quotes."
+        />
+        <button type="submit" id="refresh">Refresh brief</button>
+      </form>
+      <p id="warning" role="alert"></p>
+      <div id="content" hidden>
+        <section id="marks" hidden></section>
+        <section class="hero" id="hero"></section>
+        <p id="note"></p>
+        <div class="grid" id="risk">
+          <article>
+            <h2>Concentration</h2>
+            <div id="allocation"></div>
+            <p id="flags"></p>
+          </article>
+          <article>
+            <div class="row">
+              <h2>Market drop</h2>
+              <b id="shock"></b>
+            </div>
+            <label for="slider">Hypothetical loss on holdings</label>
+            <div id="loss" class="down"></div>
+            <input type="range" id="slider" min="1" max="40" value="10" />
+            <p id="largest"></p>
+            <p id="sector"></p>
+          </article>
+        </div>
+        <section id="drivers">
+          <h2>What moved your portfolio</h2>
+          <div id="positions" class="scroll"></div>
+        </section>
+        <section id="alerts"></section>
+        <nav aria-label="Daily views" id="tabs">
+          <button data-tab="watch">Watchlist</button
+          ><button data-tab="market">Market movers</button
+          ><button data-tab="calendar">Next 7 days</button>
+        </nav>
+        <section id="watch">
+          <h2>Holdings and watchlist</h2>
+          <div class="scroll" id="tracking"></div>
+          <p>
+            Returns compare stored closes. Volume compares with the prior 20
+            stored dates. Levels exclude the latest close.
+          </p>
+        </section>
+        <section id="market">
+          <h2>Market breadth</h2>
+          <p id="breadth"></p>
+          <div id="lists" class="grid"></div>
+        </section>
+        <section id="calendar">
+          <h2>Upcoming events</h2>
+          <div id="events"></div>
+        </section>
+        <footer>
+          <div id="basis"></div>
+          <details>
+            <summary>Sources and observation dates</summary>
+            <div id="sources"></div>
+          </details>
+        </footer>
+      </div>
+    </main>
+    <script>
+      "use strict";
+      const $ = (id) => document.getElementById(id),
+        embedded = window.parent !== window,
+        preview = /*ATLAS_PREVIEW*/ null;
+      const put = (id, x) => ($(id).textContent = x);
+      function el(tag, value, cls = "") {
+        const e = document.createElement(tag);
+        e.className = cls;
+        e.textContent = value;
+        return e;
+      }
+      const money = (n) =>
+        n == null
+          ? "—"
+          : n.toLocaleString("en-IN", {
+              style: "currency",
+              currency: "INR",
+              maximumFractionDigits: 2,
+            });
+      const pct = (n) =>
+        n == null ? "—" : (n > 0 ? "+" : "") + n.toFixed(2) + "%";
+      const weight = (n) => (n == null ? "—" : (n * 100).toFixed(1) + "%");
+      const sign = (n) => (n > 0 ? "up" : n < 0 ? "down" : "");
+      function card(label, value, hint = "", cls = "") {
+        const div = el("div", "");
+        div.append(el("small", label), el("b", value, cls), el("small", hint));
+        $("hero").append(div);
+      }
+      function table(parent, head, rows) {
+        const t = el("table", ""),
+          h = t.createTHead().insertRow(),
+          b = t.createTBody();
+        for (const title of head) h.append(el("th", title));
+        for (const cells of rows) {
+          const tr = b.insertRow();
+          for (const value of cells) {
+            const td = tr.insertCell();
+            if (value instanceof Node) td.append(value);
+            else td.textContent = value;
+          }
+        }
+        parent.replaceChildren(
+          rows.length ? t : el("p", "No matching observations."),
+        );
+      }
+      function spark(values) {
+        const points = values.filter((v) => v != null);
+        if (points.length < 2) return "—";
+        const c = el("canvas", "");
+        c.width = 200;
+        c.height = 60;
+        c.title = "Last " + values.length + " stored dates · gaps left blank";
+        const ctx = c.getContext("2d"),
+          min = Math.min(...points),
+          range = Math.max(...points) - min;
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = points.at(-1) >= points[0] ? "#199576" : "#df6a58";
+        let gap = true;
+        values.forEach((v, i) => {
+          if (v == null) {
+            gap = true;
+            return;
+          }
+          const x = 3 + (i * 194) / (values.length - 1),
+            y = range ? 55 - (50 * (v - min)) / range : 30;
+          if (gap) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+          gap = false;
+        });
+        ctx.stroke();
+        return c;
+      }
+      function tab(id) {
+        for (const b of $("tabs").children) {
+          const active = b.dataset.tab === id;
+          $(b.dataset.tab).hidden = !active;
+          b.setAttribute("aria-selected", active);
+        }
+      }
+      function render(d) {
+        if (!d) return;
+        clearBrief();
+        $("content").hidden = false;
+        put("dates", d.session ? "Close · " + d.session : "No stored session");
+        put(
+          "status",
+          preview
+            ? "SYNTHETIC DEMO"
+            : "Stored data · " +
+                d.generated.slice(0, 16).replace("T", " ") +
+                " IST",
+        );
+        put("warning", d.warnings.join("  ·  "));
+        $("move").placeholder = d.thresholds.move_pct;
+        $("multiple").placeholder = d.thresholds.volume_multiple;
+        const p = d.portfolio,
+          b = d.breadth;
+        $("portfolio").checked = d.include_portfolio;
+        $("marks").hidden = !d.broker || d.broker.missing.length > 0;
+        if (!$("marks").hidden)
+          put(
+            "marks",
+            "Broker marks · " +
+              money(d.broker.value) +
+              " · Unrealized " +
+              money(d.broker.pnl) +
+              " · " +
+              d.broker.oldest +
+              " to " +
+              d.broker.newest +
+              ". Below uses stored closes.",
+          );
+        $("hero").replaceChildren();
+        $("risk").hidden = p?.value == null;
+        $("drivers").hidden = !p;
+        const breadth =
+          b.advances +
+          " up   /   " +
+          b.declines +
+          " down   /   " +
+          b.flat +
+          " flat   /   " +
+          b.unmatched +
+          " without prior close";
+        put("breadth", breadth);
+        if (p) {
+          card("Holdings value", money(p.value), "Cost " + money(p.invested));
+          card(
+            "Estimated move",
+            money(p.impact),
+            pct(p.impact_pct),
+            sign(p.impact),
+          );
+          card("Unrealized P&L", money(p.pnl), pct(p.pnl_pct), sign(p.pnl));
+          card(
+            "10% stress loss",
+            money(p.stress.market_10?.loss),
+            "Hypothetical",
+          );
+          put(
+            "note",
+            "Compared with " +
+              (d.previous_session || "an unavailable prior date") +
+              " using unchanged quantities. Excludes cash, trades, fees and dividends.",
+          );
+          const entries = Object.entries(p.holdings).sort(
+            (a, b) => Math.abs(b[1].impact) - Math.abs(a[1].impact),
+          );
+          table(
+            $("positions"),
+            [
+              "Position",
+              "Shares",
+              "Close",
+              "Value",
+              "Weight",
+              "Move impact",
+              "Unrealized",
+            ],
+            entries.map(([s, h]) => [
+              s,
+              h.quantity,
+              money(h.price),
+              money(h.value),
+              weight(h.weight),
+              el("b", money(h.impact), sign(h.impact)),
+              el("span", money(h.pnl), sign(h.pnl)),
+            ]),
+          );
+          if (p.value != null) {
+            $("allocation").replaceChildren();
+            for (const [name, w] of Object.entries(p.sectors)) {
+              const row = el("div", "", "row");
+              row.append(el("span", name), el("b", weight(w)));
+              const bar = el("div", "", "track"),
+                fill = el("div", "", "fill");
+              fill.style.width = w * 100 + "%";
+              bar.append(fill);
+              $("allocation").append(row, bar);
+            }
+            put(
+              "flags",
+              p.concentrated.length
+                ? "Positions ≥ " +
+                    p.concentration_limit_pct +
+                    "% · " +
+                    p.concentrated.join(", ")
+                : "No position reaches " + p.concentration_limit_pct + "%",
+            );
+            $("slider").oninput = () => {
+              put("shock", "−" + $("slider").value + "%");
+              put("loss", money((p.value * $("slider").value) / 100));
+            };
+            $("slider").oninput();
+            for (const id of ["largest", "sector"])
+              put(
+                id,
+                p.stress[id].assumptions +
+                  " · loss " +
+                  money(p.stress[id].loss),
+              );
+          }
+        } else {
+          card("Advances", b.advances, "NSE EQ", "up");
+          card("Declines", b.declines, "NSE EQ", "down");
+          card("Unchanged", b.flat);
+          card("Alerts", d.alerts.length);
+          put(
+            "note",
+            "Historical breadth. Enable holdings with a configured portfolio to view risk and P&L.",
+          );
+        }
+        $("alerts").replaceChildren(el("h2", "Alerts · " + d.alerts.length));
+        for (const a of d.alerts)
+          $("alerts").append(
+            el("p", a.symbol + "  ·  " + a.reasons.join("  ·  ")),
+          );
+        if (!d.alerts.length)
+          $("alerts").append(
+            el(
+              "small",
+              d.tracked.length
+                ? "No triggers on available data."
+                : "No tracked closes available.",
+            ),
+          );
+        table(
+          $("tracking"),
+          [
+            "Symbol",
+            "Trend",
+            "Close",
+            "1 date",
+            "5 dates",
+            "20 dates",
+            "Vol ×",
+            "Support",
+            "Resistance",
+          ],
+          d.tracked.map((r) => [
+            r.symbol,
+            spark(r.closes),
+            money(r.close),
+            ...[r.change_pct, r.five_pct, r.twenty_pct].map((v) =>
+              el("b", pct(v), sign(v)),
+            ),
+            r.volume_ratio?.toFixed(2) ?? "—",
+            money(r.support),
+            money(r.resistance),
+          ]),
+        );
+        $("lists").replaceChildren();
+        for (const [key, title] of [
+          ["gainers", "Gainers"],
+          ["losers", "Decliners"],
+          ["unusual", "Unusual volume"],
+        ]) {
+          const box = el("div", "");
+          box.append(el("h2", title));
+          const wrap = el("div", "", "scroll");
+          box.append(wrap);
+          table(
+            wrap,
+            ["Symbol", "Move", "Vol ×"],
+            d[key].map((r) => [
+              r.symbol,
+              el("b", pct(r.change_pct), sign(r.change_pct)),
+              r.volume_ratio?.toFixed(2) ?? "—",
+            ]),
+          );
+          $("lists").append(box);
+        }
+        $("events").replaceChildren();
+        for (const e of d.calendar)
+          $("events").append(
+            el(
+              "p",
+              e.date + " · " + e.symbol + " · " + e.title + " · " + e.source,
+            ),
+          );
+        if (!d.calendar.length)
+          $("events").append(
+            el(
+              "p",
+              "No upcoming events supplied. This is a saved calendar, not a live news feed.",
+            ),
+          );
+        put("basis", d.basis);
+        $("sources").replaceChildren(
+          el("p", d.dates.join(", ")),
+          ...d.sources.map((x) => el("p", x)),
+        );
+        tab(d.tracked.length ? "watch" : "market");
+      }
+      const emptyContent = $("content").cloneNode(true);
+      function clearBrief() {
+        $("content").replaceWith(emptyContent.cloneNode(true));
+        for (const b of $("tabs").children)
+          b.onclick = () => tab(b.dataset.tab);
+        put("warning", "");
+        put("dates", "");
+      }
+      let next = 0;
+      const pending = new Map();
+      function call(method, params) {
+        const id = ++next;
+        return new Promise((resolve, reject) => {
+          const timer = setTimeout(() => {
+            pending.delete(id);
+            reject(Error("Host did not respond"));
+          }, 30000);
+          pending.set(id, (msg) => {
+            clearTimeout(timer);
+            pending.delete(id);
+            msg.error
+              ? reject(Error("Host rejected request"))
+              : resolve(msg.result);
+          });
+          parent.postMessage({ jsonrpc: "2.0", method, params, id }, "*");
+        });
+      }
+      if (preview) {
+        $("controls").hidden = true;
+        render(preview);
+      } else if (embedded) {
+        $("key").hidden = true;
+        $("key").required = false;
+        window.addEventListener("message", (e) => {
+          const m = e.data;
+          if (e.source !== parent || m?.jsonrpc !== "2.0") return;
+          if (m.method === "ui/notifications/tool-input") {
+            const args = m.params?.arguments || {};
+            $("symbols").value = args.symbols?.join(", ") ?? "";
+            $("move").value = args.move_pct ?? "";
+            $("multiple").value = args.volume_multiple ?? "";
+          } else if (m.method === "ui/notifications/tool-result")
+            render(m.params?._meta?.daily);
+          else pending.get(m.id)?.(m);
+        });
+        call("ui/initialize", {
+          appInfo: { name: "atlas-daily", version: "1.0.0" },
+          appCapabilities: {},
+          protocolVersion: "2026-01-26",
+        })
+          .then(() => {
+            parent.postMessage(
+              {
+                jsonrpc: "2.0",
+                method: "ui/notifications/initialized",
+                params: {},
+              },
+              "*",
+            );
+            new ResizeObserver(() =>
+              parent.postMessage(
+                {
+                  jsonrpc: "2.0",
+                  method: "ui/notifications/size-changed",
+                  params: { height: document.body.scrollHeight },
+                },
+                "*",
+              ),
+            ).observe(document.body);
+          })
+          .catch(() => put("status", "Host unavailable"));
+      }
+      $("key").oninput = () => {
+        clearBrief();
+        $("broker").value = "";
+        put("status", "Ready");
+      };
+      $("controls").onsubmit = async (e) => {
+        e.preventDefault();
+        const args = { include_portfolio: $("portfolio").checked };
+        if ($("broker").value.trim() && args.include_portfolio)
+          args.quote_account = $("broker").value.trim();
+        if ($("symbols").value.trim())
+          args.symbols = $("symbols")
+            .value.trim()
+            .toUpperCase()
+            .split(/[,\s]+/)
+            .filter(Boolean);
+        if ($("move").value) args.move_pct = Number($("move").value);
+        if ($("multiple").value)
+          args.volume_multiple = Number($("multiple").value);
+        $("refresh").disabled = true;
+        $("key").disabled = true;
+        put("status", "Reading local snapshot…");
+        try {
+          let data;
+          if (embedded)
+            data = (
+              await call("tools/call", { name: "daily_brief", arguments: args })
+            )._meta?.daily;
+          else {
+            const res = await fetch("/daily/data", {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                Authorization: "Bearer " + $("key").value,
+              },
+              body: JSON.stringify(args),
+              redirect: "error",
+            });
+            if (!res.ok)
+              throw Error(
+                res.status === 401
+                  ? "Check the ATLAS key"
+                  : "Check watchlist and settings",
+              );
+            data = await res.json();
+          }
+          if (!data) throw Error("Daily brief unavailable");
+          render(data);
+        } catch (error) {
+          clearBrief();
+          put("status", "Refresh failed");
+          put("warning", error.message);
+        } finally {
+          $("refresh").disabled = false;
+          $("key").disabled = false;
+        }
+      };
+    </script>
+  </body>
+</html>

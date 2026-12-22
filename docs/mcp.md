@@ -82,6 +82,10 @@ Run `python -m engine.mcp_server --http` with ATLAS_USERS injected by a secret m
 
 The server listens at `http://127.0.0.1:8765/mcp`. Configure the MCP client to send `Authorization: Bearer <ATLAS key>` on every request. Use an HTTPS reverse proxy for remote clients, set the upstream Host to 127.0.0.1:8765, disable request and response logging, enforce rate and body limits and keep SDK host and origin checks enabled. Only use compatible clients that support bearer headers. This is operator-managed access without self-service registration. Remove a digest and restart to revoke access. The operator can access the configured secrets. Use isolated deployments for mutually untrusted operators.
 
+## Daily portfolio brief
+
+Use [daily_brief](daily.md) for portfolio P&L, risk scenarios, watchlist alerts, market movers and saved events. Reserve the `daily` alias for per-user settings. The dashboard at `/daily` uses the same ATLAS key as the MCP endpoint. Set `include_portfolio=false` for a market-only view. Supply a broker alias only on explicit request.
+
 ## Tools and data limits
 
 - `list_brokers` returns aliases and directory entries. `research_schema` returns a guide and example input.

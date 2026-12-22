@@ -195,7 +195,7 @@ def _fetch_local_sqlite(exchange: str, bare: str, tf: str) -> dict[str, Any]:
     with closing(sqlite3.connect(NSE_DB)) as conn:
         rows = conn.execute(
             "SELECT day, open, high, low, close, volume FROM prices WHERE symbol = ? ORDER BY day DESC LIMIT ?",
-            (bare, limit),
+            (f"{exchange}:{bare}", limit),
         ).fetchall()
     if not rows:
         raise RuntimeError(f"No archived bars for {bare} in nse.sqlite")

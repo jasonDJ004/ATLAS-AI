@@ -14,6 +14,10 @@ ATLAS AI is a research-only workspace agent for Codex, Claude Code and Google An
 
 > Read AGENTS.md, set up a virtual environment with requirements.txt and show the offline candlestick demo.
 
+## Daily portfolio brief
+
+Ask **“Atlas, give me my daily brief.”** See unrealized gains and losses, which positions drove the latest move, sector weights and potential loss under a market drop. Check watchlist alerts, market movers, unusual volume and your upcoming events in the same view. Use `python -m engine.daily`, the `daily_brief` MCP tool or the authenticated `/daily` dashboard. [Set up holdings and alerts](docs/daily.md).
+
 ## Choose a client
 
 | Client | How to start | Specialist reviews |
@@ -77,7 +81,7 @@ In the fictional example above, ₹129.40 closed inside the ₹122.85–₹135.3
 
 Python handles finance calculations. Optional Rust code accelerates portfolio valuation and statistics in Monte Carlo runs. Python remains available as a fallback. Candlesticks, sensitivity heatmaps, peer bars, and multi-agent benchmarks render as live interactive 2D HTML (PNG/PDF exports are disabled). [Developer setup and Rust build](RUNBOOK.md#developer-setup)
 
-The workspace validation passed **343 Python tests with Rust and MCP enabled and 100 Rust tests**, including **201 synthetic trading cases** for buys and sells, fees, contributions, crash exposure, cash and position limits, protected holdings and quote freshness. These cases exercise calculation and decision logic using known inputs. [Trading simulation tests](tests/test_trading_simulation.py)
+The workspace validation passed **384 Python tests with Rust and MCP enabled and 135 Rust tests**, including **201 synthetic trading cases** for buys and sells, fees, contributions, crash exposure, cash and position limits, protected holdings and quote freshness. These cases exercise calculation and decision logic using known inputs. [Trading simulation tests](tests/test_trading_simulation.py)
 
 Run tests from the project folder after installing the dependencies.
 
