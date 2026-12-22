@@ -1,0 +1,988 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>ATLAS · Market chart</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      :root {
+        --ink: #15283a;
+        --muted: #52697a;
+        --edge: #dde6eb;
+        --paper: white;
+        --bg: #f2f6f8;
+        --tint: #e1f6ee;
+        --green: #007858;
+        --down: #c03d43;
+        color-scheme: light;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --ink: #e8f1f6;
+          --muted: #9fb8c8;
+          --edge: #294357;
+          --paper: #102234;
+          --bg: #081723;
+          --tint: #183c37;
+          --green: #53dbb0;
+          --down: #ff9b99;
+          color-scheme: dark;
+        }
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font:
+          14px/1.45 system-ui,
+          sans-serif;
+        font-variant-numeric: tabular-nums;
+      }
+      main {
+        max-width: 1160px;
+        margin: 3vh auto;
+        background: var(--paper);
+        padding: clamp(14px, 3vw, 34px);
+        border-radius: 20px;
+        border: 1px solid var(--edge);
+      }
+      header,
+      form,
+      .row,
+      nav,
+      #summary,
+      #legend {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+      header,
+      .row {
+        justify-content: space-between;
+      }
+      header {
+        letter-spacing: 1.8px;
+        font-size: 12px;
+        font-weight: 750;
+        border-bottom: 1px solid var(--edge);
+        padding-bottom: 16px;
+      }
+      small,
+      #status,
+      #hint,
+      #notice,
+      footer {
+        color: var(--muted);
+        font-size: 12px;
+        letter-spacing: 0;
+        font-weight: 450;
+      }
+      input,
+      button {
+        font: inherit;
+        color: inherit;
+        background: var(--paper);
+        border: 1px solid var(--edge);
+        border-radius: 8px;
+        padding: 8px 12px;
+        min-width: 0;
+      }
+      button {
+        cursor: pointer;
+        font-weight: 600;
+        font-size: 13px;
+      }
+      button:hover,
+      button:focus-visible {
+        border-color: var(--green);
+      }
+      button[aria-pressed="true"] {
+        color: var(--green);
+        background: var(--tint);
+        border-color: transparent;
+      }
+      button:disabled {
+        opacity: 0.5;
+        cursor: default;
+      }
+      #load {
+        background: var(--ink);
+        color: var(--paper);
+      }
+      form {
+        margin: 16px 0;
+      }
+      form input {
+        flex: 1 1 130px;
+        width: 150px;
+      }
+      h1 {
+        font-size: 22px;
+        line-height: 1.25;
+        margin: 12px 0 4px;
+        overflow-wrap: anywhere;
+      }
+      #value {
+        font-size: 30px;
+        font-weight: 650;
+        letter-spacing: -1px;
+      }
+      #change {
+        font-size: 16px;
+        font-weight: 600;
+      }
+      nav {
+        gap: 2px;
+        background: var(--bg);
+        padding: 3px;
+        border-radius: 10px;
+      }
+      nav button {
+        background: transparent;
+        border-color: transparent;
+        padding: 6px 10px;
+      }
+      #bar {
+        margin-top: 20px;
+      }
+      #plot {
+        position: relative;
+        margin-top: 10px;
+      }
+      canvas {
+        width: 100%;
+        height: clamp(285px, 40vw, 435px);
+        display: block;
+        touch-action: none;
+        outline-offset: 4px;
+      }
+      #tip {
+        position: absolute;
+        pointer-events: none;
+        padding: 10px 14px;
+        white-space: pre-line;
+        border-radius: 10px;
+        background: var(--ink);
+        color: var(--paper);
+        font-size: 12px;
+        box-shadow: 0 4px 16px #0002;
+        max-width: 75%;
+      }
+      #legend {
+        gap: 6px;
+        margin: 10px 0;
+      }
+      #legend button {
+        border-left: 4px solid var(--color);
+        text-align: left;
+        font-size: 12px;
+      }
+      #legend .off {
+        opacity: 0.55;
+        text-decoration: line-through;
+      }
+      #notice {
+        color: var(--down);
+        margin-top: 10px;
+      }
+      #hint {
+        margin: 5px 0 12px;
+      }
+      #summary {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+        gap: 1px;
+        border-radius: 12px;
+        overflow: hidden;
+        border: 1px solid var(--edge);
+        background: var(--edge);
+      }
+      #summary div {
+        padding: 14px;
+        background: var(--paper);
+      }
+      #summary strong {
+        display: block;
+        font-size: 16px;
+      }
+      details {
+        margin: 14px 0;
+        overflow: auto;
+      }
+      summary {
+        font-weight: 600;
+        cursor: pointer;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 13px;
+      }
+      td,
+      th {
+        text-align: right;
+        padding: 9px 5px;
+        border-bottom: 1px solid var(--edge);
+        white-space: nowrap;
+      }
+      td:first-child,
+      th:first-child {
+        text-align: left;
+      }
+      footer {
+        margin-top: 12px;
+        overflow-wrap: anywhere;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      @media (max-width: 660px) {
+        main {
+          margin: 0;
+          border: 0;
+          border-radius: 0;
+        }
+        nav button {
+          padding: 6px 8px;
+        }
+        #value {
+          font-size: 25px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <span>◢ &nbsp; ATLAS &nbsp; / &nbsp; MARKETS</span
+        ><span id="status" role="status">Waiting for data</span>
+      </header>
+      <form id="form">
+        <input
+          id="key"
+          type="password"
+          autocomplete="off"
+          placeholder="ATLAS access key"
+          aria-label="ATLAS access key"
+        />
+        <input
+          id="symbol"
+          list="names"
+          placeholder="NSE:INFY"
+          aria-label="Primary stock"
+          required
+        />
+        <input
+          id="compare"
+          list="names"
+          aria-label="Comparison symbols, separated by commas"
+          placeholder="+ Sector or stock"
+        />
+        <datalist id="names"></datalist><button id="load">Load chart</button>
+      </form>
+      <h1 id="title">Compare a stock with its sector</h1>
+      <div class="row">
+        <div><span id="value"></span> &nbsp; <span id="change"></span></div>
+        <small id="stamp"></small>
+      </div>
+      <div id="bar" class="row">
+        <nav id="periods" aria-label="Period"></nav>
+        <nav aria-label="Display">
+          <button id="mode" aria-pressed="false">3D</button
+          ><button id="unit" aria-pressed="true">Return %</button
+          ><button id="reset">Reset</button>
+        </nav>
+        <button id="refresh">↻ Refresh</button>
+      </div>
+      <div id="legend"></div>
+      <div id="plot">
+        <canvas
+          id="canvas"
+          tabindex="0"
+          aria-label="Price history. Use left and right arrows to inspect points."
+        ></canvas>
+        <div id="tip" hidden></div>
+      </div>
+      <div id="hint">
+        Choose a symbol and add up to three comma-separated comparisons.
+      </div>
+      <section id="summary"></section>
+      <details open>
+        <summary>Comparison details</summary>
+        <table>
+          <thead>
+            <tr>
+              <th>Series</th>
+              <th>Start</th>
+              <th>End</th>
+              <th>Return</th>
+              <th>High</th>
+              <th>Low</th>
+              <th>Drawdown</th>
+            </tr>
+          </thead>
+          <tbody id="table"></tbody>
+        </table>
+      </details>
+      <div id="notice" role="alert"></div>
+      <footer id="source"></footer>
+    </main>
+    <script>
+      "use strict";
+      const $ = (id) => document.getElementById(id),
+        canvas = $("canvas"),
+        ctx = canvas.getContext("2d");
+      const periods = ["1M", "6M", "1Y", "3Y", "5Y", "MAX"],
+        demo = /*ATLAS_DATA*/ null;
+      const hosted = window.parent !== window && !demo;
+      const num = (n) =>
+          n.toLocaleString("en-US", { maximumFractionDigits: 3 }),
+        pct = (n) => (n > 0 ? "+" : "") + (n * 100).toFixed(2) + "%";
+      const text = (id, t) => ($(id).textContent = t);
+      const node = (tag, value) => {
+        const el = document.createElement(tag);
+        el.textContent = value;
+        return el;
+      };
+      const color = (name) =>
+        getComputedStyle(document.documentElement).getPropertyValue(
+          "--" + name,
+        );
+      let data = null,
+        period = "1Y",
+        hidden = new Set(),
+        angled = false,
+        relative = true,
+        yaw = 0.37,
+        tilt = 0.37,
+        zoom = 1;
+      let view = [],
+        dates = [],
+        coords = [],
+        cursor = -1,
+        drag = null,
+        busy = false,
+        serial = 0,
+        active = null;
+      const palette = () =>
+        matchMedia("(prefers-color-scheme:dark)").matches
+          ? ["#55deb0", "#92b2ff", "#ffb477", "#e6a7ff"]
+          : ["#008567", "#375bcb", "#c36318", "#9b43b5"];
+      function makePeriods() {
+        for (const name of demo ? periods : ["Session", ...periods]) {
+          const b = node("button", name);
+          b.onclick = () => {
+            period = name;
+            render();
+          };
+          $("periods").append(b);
+        }
+      }
+      function shift(end) {
+        const d = new Date(end + "T00:00:00Z"),
+          months = { "1M": 1, "6M": 6, "1Y": 12, "3Y": 36, "5Y": 60 }[period];
+        if (!months) return "";
+        const day = d.getUTCDate();
+        d.setUTCDate(1);
+        d.setUTCMonth(d.getUTCMonth() - months);
+        const last = new Date(
+          Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0),
+        );
+        d.setUTCDate(Math.min(day, last.getUTCDate()));
+        return d.toISOString().slice(0, 10);
+      }
+      function series(s) {
+        if (period === "Session") return s.session;
+        const points = new Map(s.points);
+        const mark = s.mark;
+        if (mark?.timestamp && mark.price > 0) {
+          const day = mark.timestamp.slice(0, 10);
+          if (day >= (s.points.at(-1)?.[0] || "")) points.set(day, mark.price);
+        }
+        return points;
+      }
+      function render() {
+        if (!data) return;
+        cursor = -1;
+        $("tip").hidden = true;
+        const primary = data.series[0],
+          mark = primary.mark;
+        text(
+          "title",
+          primary.label === primary.symbol
+            ? primary.symbol
+            : primary.label + " · " + primary.symbol,
+        );
+        text(
+          "value",
+          mark
+            ? num(mark.price) + " " + mark.currency
+            : primary.points.length
+              ? num(primary.points.at(-1)[1]) + " " + (primary.currency || "")
+              : "No price available",
+        );
+        text(
+          "stamp",
+          mark
+            ? [
+                mark.source,
+                mark.timestamp || "Trade time unknown",
+                mark.delay_minutes != null
+                  ? mark.delay_minutes + " min delay"
+                  : "",
+              ]
+                .filter(Boolean)
+                .join(" · ")
+            : primary.points.length
+              ? "Last observation · " + primary.points.at(-1)[0]
+              : "",
+        );
+        for (const b of $("periods").children)
+          b.setAttribute("aria-pressed", b.textContent === period);
+        $("mode").setAttribute("aria-pressed", angled);
+        const messages = [...data.warnings];
+        if (period === "Session")
+          messages.push(
+            "Observed trade minutes in UTC since opening this view. Delayed quotes are possible.",
+          );
+        const maps = data.series.map(series),
+          end = [...maps[0].keys()].at(-1),
+          cut = end && period !== "Session" ? shift(end) : "";
+        dates = [...maps[0].keys()].filter((d) => d >= cut);
+        const included = [0];
+        data.series.forEach((s, i) => {
+          if (!i || hidden.has(i)) return;
+          const common = dates.filter((d) => maps[i].has(d));
+          if (common.length < 2) {
+            messages.push(s.symbol + " lacks overlapping dates");
+            return;
+          }
+          dates = common;
+          included.push(i);
+        });
+        if (
+          cut &&
+          primary.points.length &&
+          Date.parse(primary.points[0][0]) - Date.parse(cut) > 7 * 86400000
+        )
+          messages.push("Partial period · earlier history unavailable");
+        if (dates.at(-1) && dates.at(-1) !== end)
+          messages.push("Comparison ends on the last shared date");
+        if (included.length > 1) relative = true;
+        $("unit").disabled = included.length > 1;
+        $("unit").setAttribute("aria-pressed", relative);
+        text("unit", relative ? "Return %" : "Price");
+        view = included.map((i) => {
+          const raw = dates.map((d) => maps[i].get(d)),
+            first = raw[0],
+            last = raw.at(-1);
+          let peak = first,
+            dd = 0;
+          for (const x of raw) {
+            peak = Math.max(peak, x);
+            dd = Math.max(dd, 1 - x / peak);
+          }
+          return {
+            i,
+            s: data.series[i],
+            raw,
+            values: relative ? raw.map((v) => v / first - 1) : raw,
+            first,
+            last,
+            ret: last / first - 1,
+            dd,
+            low: Math.min(...raw),
+            high: Math.max(...raw),
+            color: palette()[i],
+          };
+        });
+        const base = view[0],
+          valid = dates.length > 1;
+        text("change", valid ? pct(base.ret) + " · " + period : "");
+        $("change").style.color = color(base.ret < 0 ? "down" : "green");
+        $("legend").replaceChildren();
+        $("table").replaceChildren();
+        $("summary").replaceChildren();
+        data.series.forEach((s, i) => {
+          const v = view.find((a) => a.i === i);
+          const b = node(
+            "button",
+            s.symbol + (v && valid ? "   " + pct(v.ret) : ""),
+          );
+          b.style.setProperty("--color", palette()[i]);
+          if (hidden.has(i)) b.className = "off";
+          b.title = i ? "Toggle series" : "Primary stock";
+          b.onclick = () => {
+            if (i) {
+              if (hidden.has(i)) hidden.delete(i);
+              else hidden.add(i);
+              render();
+            }
+          };
+          $("legend").append(b);
+        });
+        if (valid) {
+          for (const v of view) {
+            const row = node("tr", "");
+            for (const item of [
+              v.s.label + " " + (v.s.currency || ""),
+              num(v.first),
+              num(v.last),
+              pct(v.ret),
+              num(v.high),
+              num(v.low),
+              pct(-v.dd),
+            ])
+              row.append(node("td", item));
+            $("table").append(row);
+          }
+          const stats = [
+            ["Period high", num(base.high)],
+            ["Period low", num(base.low)],
+            ["Max drawdown", pct(-base.dd)],
+            ["Shared dates", dates.length],
+          ];
+          if (view.length > 1)
+            stats.push([
+              "vs " + view[1].s.symbol,
+              ((base.ret - view[1].ret) * 100).toFixed(2) + " pp",
+            ]);
+          for (const [k, v] of stats) {
+            const box = node("div", "");
+            box.append(node("small", k), node("strong", v));
+            $("summary").append(box);
+          }
+        }
+        $("summary").hidden = !valid;
+        text(
+          "hint",
+          (valid ? dates[0] + " – " + dates.at(-1) + "  ·  " : "") +
+            (angled
+              ? "Drag to rotate · scroll to zoom · tap to inspect"
+              : "Hover, tap or use ← → to inspect") +
+            " · Click a comparison to toggle",
+        );
+        text("notice", messages.join(" · "));
+        text(
+          "source",
+          data.series
+            .map((s) =>
+              [s.symbol, s.source, s.mark?.source, s.mark?.timestamp]
+                .filter(Boolean)
+                .join(" · "),
+            )
+            .join("  /  ") +
+            " · Returns in local currencies. Shared dates only. Latest quote may replace the last close.",
+        );
+        draw();
+      }
+      function draw() {
+        const w = canvas.clientWidth,
+          h = canvas.clientHeight,
+          scale = devicePixelRatio || 1;
+        if (!w || !h) return;
+        canvas.width = w * scale;
+        canvas.height = h * scale;
+        ctx.scale(scale, scale);
+        ctx.font = "12px system-ui";
+        ctx.fillStyle = color("muted");
+        ctx.textAlign = "center";
+        coords = [];
+        if (dates.length < 2) {
+          ctx.fillText(
+            data
+              ? period === "Session"
+                ? "Waiting for two trade minutes"
+                : "Two dated observations needed"
+              : "Waiting for price history",
+            w / 2,
+            h / 2,
+          );
+          return;
+        }
+        let min = Math.min(...view.map((v) => Math.min(...v.values))),
+          max = Math.max(...view.map((v) => Math.max(...v.values)));
+        const padding = (max - min || Math.abs(max) * 0.1 || 0.01) * 0.12;
+        min -= padding;
+        max += padding;
+        const left = 64,
+          width = w - left - 22,
+          height = h - 58;
+        function project(x, y, z) {
+          if (!angled) return [left + x * width, 20 + (1 - y) * height];
+          const a = x - 0.5,
+            b = y - 0.5,
+            c = (z - 0.5) * 0.55;
+          const u = a * Math.cos(yaw) - c * Math.sin(yaw),
+            depth = a * Math.sin(yaw) + c * Math.cos(yaw);
+          return [
+            left + width * (0.5 + 0.78 * zoom * u),
+            20 +
+              height *
+                (0.5 +
+                  0.74 * zoom * (depth * Math.sin(tilt) - b * Math.cos(tilt))),
+          ];
+        }
+        function line(points, stroke, size) {
+          ctx.beginPath();
+          for (const [x, y] of points) ctx.lineTo(x, y);
+          ctx.strokeStyle = stroke;
+          ctx.lineWidth = size;
+          ctx.stroke();
+        }
+        for (let j = 0; j <= 4; j++) {
+          const y = j / 4,
+            a = project(0, y, 0);
+          line([a, project(1, y, 0)], color("edge"), 1);
+          if (angled) line([a, project(0, y, 1)], color("edge"), 1);
+          ctx.textAlign = "right";
+          ctx.fillText(
+            relative ? pct(min + y * (max - min)) : num(min + y * (max - min)),
+            a[0] - 6,
+            a[1] + 4,
+          );
+        }
+        const times = dates.map((d) =>
+          Date.parse(period === "Session" ? d + "Z" : d),
+        );
+        const fraction = (k) =>
+          (times[k] - times[0]) / (times.at(-1) - times[0]);
+        const ticks = Math.min(dates.length - 1, w < 550 ? 2 : 5);
+        let lastLabel = -Infinity;
+        for (let j = 0; j <= ticks; j++) {
+          const k = Math.round((j / ticks) * (dates.length - 1)),
+            x = fraction(k);
+          const a = project(x, 0, angled ? 1 : 0);
+          if (angled) line([project(x, 0, 0), a], color("edge"), 1);
+          if (a[0] - lastLabel < 76 && j !== ticks) continue;
+          if (
+            j !== ticks &&
+            Math.abs(a[0] - project(1, 0, angled ? 1 : 0)[0]) < 115
+          )
+            continue;
+          lastLabel = a[0];
+          ctx.textAlign = j === ticks ? "right" : "center";
+          ctx.fillText(
+            period === "Session" ? dates[k].slice(11, 16) : dates[k],
+            a[0],
+            a[1] + 20,
+          );
+        }
+        for (let i = view.length - 1; i >= 0; i--) {
+          const v = view[i],
+            z = view.length === 1 ? 0.5 : 1 - i / (view.length - 1);
+          const path = v.values.map((value, j) =>
+            project(fraction(j), (value - min) / (max - min), z),
+          );
+          coords[i] = path;
+          line(path, v.color, 2.4);
+          ctx.lineTo(...project(1, 0, z));
+          ctx.lineTo(...project(0, 0, z));
+          ctx.closePath();
+          const gradient = ctx.createLinearGradient(0, 0, 0, h);
+          gradient.addColorStop(0, v.color + "40");
+          gradient.addColorStop(1, v.color + "03");
+          ctx.fillStyle = gradient;
+          ctx.fill();
+          const [x, y] = path.at(-1);
+          ctx.beginPath();
+          ctx.arc(x, y, 4, 0, 2 * Math.PI);
+          ctx.fillStyle = v.color;
+          ctx.fill();
+        }
+        if (cursor >= 0 && cursor < dates.length) {
+          const [x, y] = coords[0][cursor];
+          if (!angled)
+            line(
+              [
+                [x, 15],
+                [x, h - 34],
+              ],
+              color("muted"),
+              1,
+            );
+          for (const [i, path] of coords.entries()) {
+            ctx.beginPath();
+            ctx.arc(...path[cursor], 5, 0, 2 * Math.PI);
+            ctx.fillStyle = view[i].color;
+            ctx.fill();
+          }
+          text(
+            "tip",
+            [
+              dates[cursor],
+              ...view.map(
+                (v) =>
+                  v.s.symbol +
+                  "  " +
+                  num(v.raw[cursor]) +
+                  "  " +
+                  pct(v.raw[cursor] / v.first - 1),
+              ),
+            ].join("\n"),
+          );
+          const tip = $("tip");
+          tip.hidden = false;
+          tip.style.left =
+            Math.max(
+              0,
+              Math.min(
+                w - tip.offsetWidth,
+                x > w / 2 ? x - tip.offsetWidth - 12 : x + 12,
+              ),
+            ) + "px";
+          tip.style.top =
+            Math.max(0, Math.min(h - tip.offsetHeight, y - 50)) + "px";
+        }
+      }
+      function inspect(e) {
+        if (!coords.length) return;
+        let nearest = Infinity;
+        coords[0].forEach(([x, y], i) => {
+          const distance =
+            (x - e.offsetX) ** 2 + (angled ? (y - e.offsetY) ** 2 : 0);
+          if (distance < nearest) {
+            cursor = i;
+            nearest = distance;
+          }
+        });
+        draw();
+      }
+      canvas.onpointerdown = (e) => {
+        canvas.setPointerCapture(e.pointerId);
+        drag = [e.clientX, e.clientY, yaw, tilt];
+        inspect(e);
+      };
+      canvas.onpointermove = (e) => {
+        if (angled && drag) {
+          yaw = drag[2] + (e.clientX - drag[0]) * 0.008;
+          tilt = Math.max(
+            -1.1,
+            Math.min(1.1, drag[3] + (e.clientY - drag[1]) * 0.007),
+          );
+          draw();
+        } else inspect(e);
+      };
+      canvas.onlostpointercapture = () => (drag = null);
+      canvas.onpointerleave = () => {
+        cursor = -1;
+        $("tip").hidden = true;
+        draw();
+      };
+      canvas.onwheel = (e) => {
+        if (angled) {
+          e.preventDefault();
+          zoom = Math.max(0.55, Math.min(2, zoom - e.deltaY * 0.001));
+          draw();
+        }
+      };
+      canvas.onkeydown = (e) => {
+        if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+          e.preventDefault();
+          cursor = Math.max(
+            0,
+            Math.min(
+              dates.length - 1,
+              cursor + (e.key === "ArrowLeft" ? -1 : 1),
+            ),
+          );
+          draw();
+        }
+      };
+      $("mode").onclick = () => {
+        angled = !angled;
+        render();
+      };
+      $("unit").onclick = () => {
+        relative = !relative;
+        render();
+      };
+      $("reset").onclick = () => {
+        zoom = 1;
+        yaw = 0.37;
+        tilt = 0.37;
+        hidden.clear();
+        angled = false;
+        relative = true;
+        render();
+      };
+      new ResizeObserver(draw).observe(canvas);
+      const pending = new Map();
+      function send(method, params, id) {
+        window.parent.postMessage(
+          { jsonrpc: "2.0", method, params, ...(id ? { id } : {}) },
+          "*",
+        );
+      }
+      function rpc(method, params) {
+        return new Promise((resolve, reject) => {
+          const id = ++serial;
+          const timer = setTimeout(() => {
+            pending.delete(id);
+            reject(Error("Host timeout"));
+          }, 60000);
+          pending.set(id, (msg) => {
+            clearTimeout(timer);
+            pending.delete(id);
+            msg.error
+              ? reject(Error("Host rejected request"))
+              : resolve(msg.result);
+          });
+          send(method, params, id);
+        });
+      }
+      function accept(payload) {
+        if (!payload?.series?.length) return;
+        if (payload.marksOnly) {
+          if (
+            !data ||
+            payload.series.map((s) => s.symbol).join() !==
+              data.series.map((s) => s.symbol).join()
+          )
+            return;
+          data.series.forEach((s, i) => (s.mark = payload.series[i].mark));
+          data.warnings = [
+            ...data.warnings.filter((w) => w.includes("histor")),
+            ...payload.warnings,
+          ];
+          data.checked = payload.checked;
+        } else {
+          data = payload;
+          period = data.period;
+          for (const s of data.series) s.session = new Map();
+          if (!data.series[0].points.length && data.series[0].mark?.timestamp)
+            period = "Session";
+          hidden.clear();
+          active = {
+            symbol: data.series[0].symbol,
+            compare: data.series.slice(1).map((s) => s.symbol),
+          };
+          $("symbol").value = active.symbol;
+          $("compare").value = active.compare.join(", ");
+          $("names").replaceChildren(
+            ...(data.choices || []).map((s) => {
+              const o = node("option", s.label);
+              o.value = s.symbol;
+              return o;
+            }),
+          );
+        }
+        for (const s of data.series) {
+          const m = s.mark;
+          if (m?.timestamp && Number.isFinite(Date.parse(m.timestamp))) {
+            const minute = new Date(m.timestamp).toISOString().slice(0, 16);
+            if (minute >= ([...s.session.keys()].at(-1) || ""))
+              s.session.set(minute, m.price);
+            if (s.session.size > 1440)
+              s.session.delete(s.session.keys().next().value);
+          }
+        }
+        text(
+          "status",
+          demo
+            ? "DEMO · SYNTHETIC"
+            : "Checked " +
+                new Date(data.checked).toLocaleTimeString() +
+                " · 60s quotes",
+        );
+        render();
+      }
+      async function load(selection, only = false) {
+        if (!selection || busy || demo) return;
+        busy = true;
+        $("load").disabled = true;
+        text("status", "Updating…");
+        const args = {
+          ...selection,
+          period: period === "Session" ? "1Y" : period,
+          marks_only: only,
+        };
+        try {
+          let payload;
+          if (hosted) {
+            const result = await rpc("tools/call", {
+              name: "market_chart",
+              arguments: args,
+            });
+            payload = result._meta?.atlasChart;
+          } else {
+            const response = await fetch("/charts/data", {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                Authorization: "Bearer " + $("key").value,
+              },
+              body: JSON.stringify(args),
+              redirect: "error",
+            });
+            if (response.status === 401)
+              throw Error("Check your ATLAS access key");
+            if (!response.ok)
+              throw Error("Check symbols, data configuration and ranges");
+            payload = await response.json();
+          }
+          if (!payload) throw Error("Chart data unavailable from this host");
+          accept(payload);
+        } catch (error) {
+          text("status", "Refresh failed");
+          text("notice", error.message + " · Previous values may be stale");
+        } finally {
+          busy = false;
+          $("load").disabled = false;
+        }
+      }
+      $("form").onsubmit = (e) => {
+        e.preventDefault();
+        load({
+          symbol: $("symbol").value.trim().toUpperCase(),
+          compare: $("compare")
+            .value.toUpperCase()
+            .split(",")
+            .map((v) => v.trim())
+            .filter(Boolean),
+        });
+      };
+      $("refresh").onclick = () => load(active, period === "Session");
+      makePeriods();
+      $("key").oninput = () => {
+        if (active) location.reload();
+      };
+      if (demo) {
+        $("form").hidden = true;
+        $("refresh").hidden = true;
+        accept(demo);
+      } else if (hosted) {
+        $("key").hidden = true;
+        window.addEventListener("message", (e) => {
+          const msg = e.data;
+          if (e.source !== parent || msg?.jsonrpc !== "2.0") return;
+          if (msg.method === "ui/notifications/tool-result")
+            accept(msg.params?._meta?.atlasChart);
+          else if (msg.id) pending.get(msg.id)?.(msg);
+        });
+        rpc("ui/initialize", {
+          appInfo: { name: "atlas-charts", version: "1.0.0" },
+          appCapabilities: {},
+          protocolVersion: "2026-01-26",
+        })
+          .then(() => {
+            send("ui/notifications/initialized", {});
+            new ResizeObserver(() =>
+              send("ui/notifications/size-changed", {
+                height: document.body.scrollHeight,
+              }),
+            ).observe(document.body);
+          })
+          .catch(() => text("status", "Open in an MCP Apps client"));
+      }
+      if (!demo)
+        setInterval(() => {
+          if (!document.hidden && active) load(active, true);
+        }, 60000);
+    </script>
+  </body>
+</html>

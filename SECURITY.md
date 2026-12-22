@@ -27,3 +27,5 @@ Follow [MCP setup](docs/mcp.md). Use separate desktop processes or provision dis
 ## Google Sheets
 
 The optional Google Finance tools use only explicitly configured Sheets credentials. Never put a service account key file in this repository. Use a dedicated, least-privileged service account per user. Keep public watchlists free of personal information. On-demand lookups send ticker symbols to Google and write formulas to temporary tabs. Spreadsheet history can retain those symbols after cleanup. See [setup and permissions](docs/google-finance.md).
+
+The /charts route serves an unauthenticated static shell only. The /charts/data endpoint requires ATLAS bearer authentication. Serve both over HTTPS for remote use. Chart file paths, labels, tickers, broker aliases and instrument mappings are operator configuration. Use only trusted, dedicated CSV files. The chart sends observations and configured series labels to the authorized client. Keep credentials and private client identifiers out of labels.

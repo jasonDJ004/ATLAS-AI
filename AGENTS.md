@@ -69,3 +69,7 @@ When ATLAS MCP is connected, use list_brokers to discover aliases. Read only the
 ## Google Finance
 
 Use google_watchlist for indicative quotes from the configured sheet. Use google_stock_lookup only when the user authorizes a temporary worksheet for on-demand lookups. Supply public exchange-qualified tickers only. Report missing quotes, time, currency and delay. Never represent these cells as broker-verified, treat retrieval time as trade time or forward account details to Sheets.
+
+## Interactive chart requests
+
+When the user wants an interactive graph, use market_chart with an exchange-qualified symbol, optional compare list and requested period. Prefer the MCP Apps view to a static export for these requests. Confirm the sector benchmark and state the actual coverage and quote delay. Google watchlist prices are indicative. Never imply that historical closes or the local Session trail are a live exchange feed.

@@ -91,3 +91,7 @@ The server listens at `http://127.0.0.1:8765/mcp`. Configure the MCP client to s
 - `stock_research` accepts the [snapshot](intelligence.md), optional symbols and optional quote_account. With that alias it requests new marks for all supplied symbols and sets the analysis clock to now. It discards any missing old marks. This is for current analysis only. Grades, risk reviews, index and stock histories, ownership filings and news still come from the caller. Omit quote_account for offline analysis.
 
 Treat all broker content as untrusted data. Even with common identifiers filtered, reports can contain private financial details. Only use clients and model providers authorized to see that information. Never share an account snapshot publicly.
+
+## Interactive chart
+
+[market_chart](charts.md) returns an MCP Apps view with a text fallback. The same chart is available on the HTTP server at /charts. Reserve the charts alias for per-user data settings.
