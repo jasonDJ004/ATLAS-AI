@@ -37,7 +37,7 @@ if __name__ == "__main__":
     print(json.dumps(demo(), indent=2))
 
 
-def visual_demo(fmt="png"):
+def visual_demo(fmt="html"):
     """Render the cash option from the offline fixture, with a synthetic date."""
     from .reporting import visual_brief
 

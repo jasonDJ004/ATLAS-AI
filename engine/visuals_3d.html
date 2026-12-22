@@ -1,0 +1,1254 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ATLAS Live 3D View</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f6f8fb;
+    --surface: #ffffff;
+    --surface-2: #edf2f7;
+    --border: #d0dbe5;
+    --ink: #0f2537;
+    --muted: #4b657d;
+    --accent: #007d73;
+    --accent-2: #2463a6;
+    --warn: #c44a3a;
+    --gold: #c98a12;
+    --pane: rgba(215, 228, 240, 0.35);
+    --grid: rgba(100, 128, 152, 0.25);
+    --axis: #6f8aa3;
+    --tooltip-bg: rgba(15, 37, 55, 0.94);
+    --tooltip-ink: #f8fafc;
+    --shadow: 0 8px 24px rgba(15, 37, 55, 0.08);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0c141d;
+      --surface: #121e2b;
+      --surface-2: #19293a;
+      --border: #263a4f;
+      --ink: #e8f0f7;
+      --muted: #93abc1;
+      --accent: #2ec4b6;
+      --accent-2: #5ea3f0;
+      --warn: #f06e5e;
+      --gold: #f0b94a;
+      --pane: rgba(38, 60, 82, 0.38);
+      --grid: rgba(140, 172, 200, 0.18);
+      --axis: #6c88a3;
+      --tooltip-bg: rgba(8, 14, 21, 0.96);
+      --tooltip-ink: #eef5fb;
+      --shadow: 0 10px 28px rgba(0, 0, 0, 0.38);
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    font-size: 13px;
+    line-height: 1.4;
+  }
+  .shell {
+    max-width: 1180px;
+    margin: 0 auto;
+    padding: 14px;
+  }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    box-shadow: var(--shadow);
+    overflow: hidden;
+  }
+  .header {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 14px 16px 10px;
+    border-bottom: 1px solid var(--border);
+  }
+  .eyebrow {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    color: var(--accent);
+    text-transform: uppercase;
+  }
+  h1 {
+    margin: 2px 0 2px;
+    font-size: 18px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+  .subtitle {
+    margin: 0;
+    color: var(--muted);
+    font-size: 12px;
+  }
+  .badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+  }
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 600;
+    background: var(--surface-2);
+    color: var(--muted);
+    border: 1px solid var(--border);
+    white-space: nowrap;
+  }
+  .badge.synthetic {
+    color: var(--gold);
+    border-color: color-mix(in srgb, var(--gold) 45%, var(--border));
+  }
+  .toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 16px;
+    background: var(--surface-2);
+    border-bottom: 1px solid var(--border);
+  }
+  .btn-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    align-items: center;
+  }
+  .group-label {
+    font-size: 11px;
+    color: var(--muted);
+    font-weight: 600;
+    margin-right: 4px;
+  }
+  button {
+    appearance: none;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--ink);
+    border-radius: 6px;
+    padding: 4px 9px;
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.12s, border-color 0.12s, color 0.12s;
+  }
+  button:hover {
+    border-color: var(--accent);
+  }
+  button.active {
+    background: var(--accent);
+    color: #ffffff;
+    border-color: var(--accent);
+  }
+  .body {
+    display: grid;
+    grid-template-columns: minmax(0, 1.8fr) minmax(260px, 1fr);
+    min-height: 410px;
+  }
+  @media (max-width: 780px) {
+    .body {
+      grid-template-columns: 1fr;
+    }
+    .side {
+      border-left: none !important;
+      border-top: 1px solid var(--border);
+    }
+  }
+  .stage {
+    position: relative;
+    min-height: 410px;
+    background: var(--bg);
+    touch-action: none;
+    user-select: none;
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    cursor: grab;
+  }
+  canvas.dragging {
+    cursor: grabbing;
+  }
+  .hint {
+    position: absolute;
+    left: 12px;
+    bottom: 10px;
+    font-size: 10.5px;
+    color: var(--muted);
+    background: color-mix(in srgb, var(--surface) 82%, transparent);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 2px 7px;
+    pointer-events: none;
+  }
+  .tooltip {
+    position: absolute;
+    pointer-events: none;
+    display: none;
+    min-width: 170px;
+    max-width: 260px;
+    background: var(--tooltip-bg);
+    color: var(--tooltip-ink);
+    border-radius: 8px;
+    padding: 8px 10px;
+    font-size: 11.5px;
+    box-shadow: 0 8px 20px rgba(0,0,0,0.3);
+    z-index: 10;
+  }
+  .tooltip .tt-title {
+    font-weight: 700;
+    margin-bottom: 3px;
+    color: #ffffff;
+  }
+  .tooltip .tt-row {
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .tooltip .tt-k { opacity: 0.78; }
+  .tooltip .tt-v { font-weight: 600; font-variant-numeric: tabular-nums; }
+  .side {
+    border-left: 1px solid var(--border);
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    background: var(--surface);
+  }
+  .kpi {
+    padding: 9px 11px;
+    border-radius: 8px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+  }
+  .kpi-label {
+    font-size: 10.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--muted);
+  }
+  .kpi-value {
+    font-size: 20px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    margin-top: 2px;
+  }
+  .kpi-sub {
+    font-size: 11px;
+    color: var(--muted);
+  }
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 12px;
+    font-size: 11px;
+    color: var(--muted);
+  }
+  .legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .swatch {
+    width: 10px;
+    height: 10px;
+    border-radius: 3px;
+    display: inline-block;
+  }
+  .rows {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-height: 260px;
+    overflow-y: auto;
+  }
+  .row-card {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 9px;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    background: var(--surface);
+    font-size: 12px;
+    cursor: pointer;
+    transition: border-color 0.12s, background 0.12s;
+  }
+  .row-card:hover, .row-card.active {
+    border-color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 8%, var(--surface));
+  }
+  .row-left {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+  }
+  .num-dot {
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 10px;
+    font-weight: 700;
+    color: #fff;
+    flex-shrink: 0;
+  }
+  .row-name {
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .row-meta {
+    font-size: 10.5px;
+    color: var(--muted);
+  }
+  .row-right {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    flex-shrink: 0;
+  }
+  .pos { color: var(--accent); font-weight: 700; }
+  .neg { color: var(--warn); font-weight: 700; }
+  .footer {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 6px 12px;
+    padding: 8px 16px;
+    border-top: 1px solid var(--border);
+    background: var(--surface-2);
+    font-size: 11px;
+    color: var(--muted);
+  }
+  .footer strong { color: var(--ink); }
+</style>
+</head>
+<body>
+<div class="shell">
+  <div class="card">
+    <div class="header">
+      <div>
+        <div class="eyebrow" id="eyebrow">ATLAS / LIVE 3D</div>
+        <h1 id="title">Interactive 3D Analysis</h1>
+        <p class="subtitle" id="subtitle"></p>
+      </div>
+      <div class="badges" id="badges"></div>
+    </div>
+    <div class="toolbar">
+      <div class="btn-group" id="mode-controls"></div>
+      <div class="btn-group">
+        <span class="group-label">View</span>
+        <button data-preset="iso" class="active">Iso</button>
+        <button data-preset="top">Top</button>
+        <button data-preset="front">Front</button>
+        <button data-preset="side">Side</button>
+        <button id="orbit-btn">Auto-orbit: Off</button>
+        <button id="reset-btn">Reset</button>
+      </div>
+    </div>
+    <div class="body">
+      <div class="stage" id="stage">
+        <canvas id="canvas"></canvas>
+        <div class="hint">Drag to orbit · Scroll to zoom · Hover for exact values</div>
+        <div class="tooltip" id="tooltip"></div>
+      </div>
+      <aside class="side">
+        <div class="kpi" id="kpi"></div>
+        <div class="legend" id="legend"></div>
+        <div class="rows" id="rows"></div>
+      </aside>
+    </div>
+    <div class="footer">
+      <span id="footer-left"></span>
+      <span><strong>Research only</strong> · Live in-chat 3D view (no image/PDF export)</span>
+    </div>
+  </div>
+</div>
+
+<script type="application/json" id="atlas-3d-data">__ATLAS_3D_DATA__</script>
+<script>
+(() => {
+  const rawEl = document.getElementById("atlas-3d-data");
+  let payload;
+  try {
+    payload = JSON.parse(rawEl.textContent.trim());
+  } catch (err) {
+    document.getElementById("title").textContent = "Invalid 3D payload";
+    document.getElementById("subtitle").textContent = String(err);
+    return;
+  }
+
+  const kind = payload.kind || "valuation";
+  const data = payload.data || {};
+  const isDark = () => window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+  const cssVar = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+
+  function fmtINR(v, digits = 2) {
+    if (v === null || v === undefined || !Number.isFinite(v)) return "—";
+    try {
+      return "₹" + Number(v).toLocaleString("en-IN", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+    } catch {
+      return "₹" + Number(v).toFixed(digits);
+    }
+  }
+  function fmtNum(v, digits = 2) {
+    if (v === null || v === undefined || !Number.isFinite(v)) return "—";
+    return Number(v).toFixed(digits);
+  }
+  function fmtPct(v, digits = 1) {
+    if (v === null || v === undefined || !Number.isFinite(v)) return "—";
+    return (v >= 0 ? "+" : "") + Number(v).toFixed(digits) + "%";
+  }
+
+  function lerpColor(c1, c2, t) {
+    t = Math.max(0, Math.min(1, t));
+    const r = Math.round(c1[0] + (c2[0] - c1[0]) * t);
+    const g = Math.round(c1[1] + (c2[1] - c1[1]) * t);
+    const b = Math.round(c1[2] + (c2[2] - c1[2]) * t);
+    return `rgb(${r},${g},${b})`;
+  }
+  function ramp(t, stops) {
+    t = Math.max(0, Math.min(1, t));
+    const scaled = t * (stops.length - 1);
+    const i = Math.min(stops.length - 2, Math.floor(scaled));
+    return lerpColor(stops[i], stops[i + 1], scaled - i);
+  }
+  const RAMPS = {
+    valuation: [[23,60,104], [19,126,153], [52,185,166], [236,206,105]],
+    stress: [[18,63,98], [39,135,147], [244,184,95], [203,73,59]],
+  };
+
+  // Header & footer
+  document.getElementById("eyebrow").textContent = ({
+    valuation: "ATLAS / 3D VALUATION SENSITIVITY",
+    stress: "SENTINEL / 3D CRASH STRESS",
+    peers: "ORACLE / 3D PEER COMPARISON",
+    agents: "ATLAS · SENTINEL · ORACLE / 3D BENCHMARK",
+  })[kind] || "ATLAS / LIVE 3D";
+  document.getElementById("title").textContent = payload.title || "ATLAS Live 3D View";
+  document.getElementById("subtitle").textContent = data.subtitle || "";
+
+  const badgesEl = document.getElementById("badges");
+  const addBadge = (text, cls = "") => {
+    const span = document.createElement("span");
+    span.className = "badge" + (cls ? " " + cls : "");
+    span.textContent = text;
+    badgesEl.appendChild(span);
+  };
+  if (payload.synthetic) addBadge("SYNTHETIC DEMO", "synthetic");
+  if (payload.as_of) addBadge("As of " + payload.as_of);
+  addBadge("Interactive HTML5 3D");
+
+  document.getElementById("footer-left").textContent =
+    (data.footnote || "") + (payload.as_of ? ` · Ref date: ${payload.as_of}` : "");
+
+  // Interactive state
+  const state = {
+    yaw: -0.92,
+    pitch: 0.44,
+    zoom: 1.0,
+    autoOrbit: false,
+    showRef: true,
+    stressMode: "loss",       // loss | remaining
+    peerStyle: "columns",     // columns | scatter
+    agentMetric: "p50",       // p50 | p95 | mean | speedup
+    agentFilter: "ALL",       // ALL | ATLAS | SENTINEL | ORACLE
+    selectedIdx: -1,
+    hover: null,
+  };
+
+  const PRESETS = {
+    iso:   { yaw: -0.92, pitch: 0.44, zoom: 1.0 },
+    top:   { yaw: 0.0,   pitch: 1.42, zoom: 1.02 },
+    front: { yaw: 0.0,   pitch: 0.08, zoom: 1.02 },
+    side:  { yaw: -1.57, pitch: 0.08, zoom: 1.02 },
+  };
+
+  const modeControls = document.getElementById("mode-controls");
+  function makeToggle(label, isActive, onClick) {
+    const btn = document.createElement("button");
+    btn.textContent = label;
+    if (isActive) btn.classList.add("active");
+    btn.addEventListener("click", onClick);
+    modeControls.appendChild(btn);
+    return btn;
+  }
+
+  function rebuildModeControls() {
+    modeControls.innerHTML = "";
+    if (kind === "valuation") {
+      const l = document.createElement("span");
+      l.className = "group-label"; l.textContent = "Layer"; modeControls.appendChild(l);
+      makeToggle("Current price plane", state.showRef, () => { state.showRef = !state.showRef; rebuildModeControls(); draw(); });
+    } else if (kind === "stress") {
+      const l = document.createElement("span");
+      l.className = "group-label"; l.textContent = "Surface"; modeControls.appendChild(l);
+      makeToggle("Loss (₹)", state.stressMode === "loss", () => { state.stressMode = "loss"; rebuildModeControls(); renderSidebar(); draw(); });
+      makeToggle("Remaining (₹)", state.stressMode === "remaining", () => { state.stressMode = "remaining"; rebuildModeControls(); renderSidebar(); draw(); });
+      makeToggle("Baseline plane", state.showRef, () => { state.showRef = !state.showRef; rebuildModeControls(); draw(); });
+    } else if (kind === "peers") {
+      const l = document.createElement("span");
+      l.className = "group-label"; l.textContent = "Style"; modeControls.appendChild(l);
+      makeToggle("Columns", state.peerStyle === "columns", () => { state.peerStyle = "columns"; rebuildModeControls(); draw(); });
+      makeToggle("Scatter", state.peerStyle === "scatter", () => { state.peerStyle = "scatter"; rebuildModeControls(); draw(); });
+      makeToggle("Peer median plane", state.showRef, () => { state.showRef = !state.showRef; rebuildModeControls(); draw(); });
+    } else if (kind === "agents") {
+      const l = document.createElement("span");
+      l.className = "group-label"; l.textContent = "Metric"; modeControls.appendChild(l);
+      [["p50", "p50 ms"], ["p95", "p95 ms"], ["mean", "Mean ms"], ["speedup", "Speedup ×"]].forEach(([k, txt]) => {
+        makeToggle(txt, state.agentMetric === k, () => { state.agentMetric = k; rebuildModeControls(); renderSidebar(); draw(); });
+      });
+      const sep = document.createElement("span");
+      sep.className = "group-label"; sep.style.marginLeft = "8px"; sep.textContent = "Agent"; modeControls.appendChild(sep);
+      ["ALL", "ATLAS", "SENTINEL", "ORACLE"].forEach((a) => {
+        makeToggle(a === "ALL" ? "All" : a, state.agentFilter === a, () => { state.agentFilter = a; state.selectedIdx = -1; rebuildModeControls(); renderSidebar(); draw(); });
+      });
+    }
+  }
+
+  // Camera buttons
+  const presetBtns = Array.from(document.querySelectorAll("[data-preset]"));
+  presetBtns.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const p = PRESETS[btn.dataset.preset];
+      if (!p) return;
+      state.yaw = p.yaw; state.pitch = p.pitch; state.zoom = p.zoom;
+      presetBtns.forEach(b => b.classList.toggle("active", b === btn));
+      draw();
+    });
+  });
+  const orbitBtn = document.getElementById("orbit-btn");
+  orbitBtn.addEventListener("click", () => {
+    state.autoOrbit = !state.autoOrbit;
+    orbitBtn.textContent = "Auto-orbit: " + (state.autoOrbit ? "On" : "Off");
+    orbitBtn.classList.toggle("active", state.autoOrbit);
+    if (state.autoOrbit) requestAnimationFrame(tick);
+  });
+  document.getElementById("reset-btn").addEventListener("click", () => {
+    Object.assign(state, PRESETS.iso, { autoOrbit: false, showRef: true, selectedIdx: -1 });
+    orbitBtn.textContent = "Auto-orbit: Off";
+    orbitBtn.classList.remove("active");
+    presetBtns.forEach(b => b.classList.toggle("active", b.dataset.preset === "iso"));
+    draw();
+  });
+
+  // Sidebar
+  function renderSidebar() {
+    const kpiEl = document.getElementById("kpi");
+    const legendEl = document.getElementById("legend");
+    const rowsEl = document.getElementById("rows");
+    legendEl.innerHTML = "";
+    rowsEl.innerHTML = "";
+
+    const addLegend = (color, label) => {
+      const item = document.createElement("span");
+      item.className = "legend-item";
+      const sw = document.createElement("span");
+      sw.className = "swatch";
+      sw.style.background = color;
+      item.appendChild(sw);
+      item.appendChild(document.createTextNode(label));
+      legendEl.appendChild(item);
+    };
+
+    if (kind === "valuation") {
+      kpiEl.innerHTML = `
+        <div class="kpi-label">Reference Price</div>
+        <div class="kpi-value">${fmtINR(data.reference)}</div>
+        <div class="kpi-sub">Trailing EPS ${fmtINR(data.eps)} · ${data.symbol || ""}</div>`;
+      addLegend("#137e99", "Implied price surface");
+      addLegend("#c98a12", "Current price plane");
+      (data.scenarios || []).forEach((s, i) => {
+        const card = document.createElement("div");
+        card.className = "row-card" + (state.selectedIdx === i ? " active" : "");
+        const cls = s.percent >= 0 ? "pos" : "neg";
+        card.innerHTML = `
+          <div class="row-left">
+            <span class="num-dot" style="background:${i===1?'#007d73':'#173c68'}">${i+1}</span>
+            <div>
+              <div class="row-name">${s.case}</div>
+              <div class="row-meta">EPS ${fmtPct(s.eps_change, 0)} · ${fmtNum(s.multiple, 1)}× P/E</div>
+            </div>
+          </div>
+          <div class="row-right">
+            <div><strong>${fmtINR(s.inr)}</strong></div>
+            <div class="${cls}">${fmtPct(s.percent)}</div>
+          </div>`;
+        card.onclick = () => { state.selectedIdx = state.selectedIdx === i ? -1 : i; renderSidebar(); draw(); };
+        rowsEl.appendChild(card);
+      });
+    } else if (kind === "stress") {
+      kpiEl.innerHTML = `
+        <div class="kpi-label">Invested Value</div>
+        <div class="kpi-value">${fmtINR(data.reference)}</div>
+        <div class="kpi-sub">Cash excluded · Showing ${state.stressMode === "loss" ? "drawdown loss" : "remaining value"}</div>`;
+      addLegend("#cb493b", state.stressMode === "loss" ? "Higher loss" : "Lower remaining");
+      addLegend("#2463a6", "Invested baseline");
+      (data.scenarios || []).forEach((s, i) => {
+        const rem = data.reference - s.inr;
+        const val = state.stressMode === "loss" ? s.inr : rem;
+        const card = document.createElement("div");
+        card.className = "row-card" + (state.selectedIdx === i ? " active" : "");
+        card.innerHTML = `
+          <div class="row-left">
+            <span class="num-dot" style="background:${i===2?'#cb493b':i===1?'#c98a12':'#278793'}">${i+1}</span>
+            <div>
+              <div class="row-name">${s.case}</div>
+              <div class="row-meta">100% invested exposure</div>
+            </div>
+          </div>
+          <div class="row-right">
+            <div><strong>${fmtINR(val)}</strong></div>
+            <div class="neg">${fmtPct(-s.percent)}</div>
+          </div>`;
+        card.onclick = () => { state.selectedIdx = state.selectedIdx === i ? -1 : i; renderSidebar(); draw(); };
+        rowsEl.appendChild(card);
+      });
+    } else if (kind === "peers") {
+      const m = data.median_primary;
+      const tgt = (data.points || [])[0] || {};
+      kpiEl.innerHTML = `
+        <div class="kpi-label">${data.primary_label || "Multiple"} vs Peer Median</div>
+        <div class="kpi-value">${fmtNum(tgt.primary, 2)}×</div>
+        <div class="kpi-sub">Median ${m != null ? fmtNum(m, 2) + "×" : "n/a"} · ${data.premium != null ? fmtPct(data.premium * 100) : "n/a"}</div>`;
+      addLegend("#007d73", "Target company");
+      addLegend("#2463a6", "Direct peers");
+      addLegend("#c98a12", "Peer median plane");
+      (data.points || []).forEach((p, i) => {
+        const card = document.createElement("div");
+        card.className = "row-card" + (state.selectedIdx === i ? " active" : "");
+        const vsMed = (m && p.primary != null) ? ((p.primary / m - 1) * 100) : null;
+        card.innerHTML = `
+          <div class="row-left">
+            <span class="num-dot" style="background:${i===0?'#007d73':'#2463a6'}">${i+1}</span>
+            <div>
+              <div class="row-name">${p.symbol}</div>
+              <div class="row-meta">ROE ${fmtNum(p.roe_pct, 1)}% · ${data.risk_label} ${fmtNum(p.risk_val, 2)}</div>
+            </div>
+          </div>
+          <div class="row-right">
+            <div><strong>${fmtNum(p.primary, 2)}×</strong></div>
+            <div class="${vsMed === null ? '' : (vsMed <= 0 ? 'pos' : 'neg')}">${vsMed === null ? '—' : fmtPct(vsMed)}</div>
+          </div>`;
+        card.onclick = () => { state.selectedIdx = state.selectedIdx === i ? -1 : i; renderSidebar(); draw(); };
+        rowsEl.appendChild(card);
+      });
+    } else if (kind === "agents") {
+      const items = filteredAgentRows();
+      const sp = data.summary || {};
+      kpiEl.innerHTML = `
+        <div class="kpi-label">Suite Speedup (Rust vs Python)</div>
+        <div class="kpi-value">${sp.shared_speedup != null ? fmtNum(sp.shared_speedup, 2) + "×" : "Py only"}</div>
+        <div class="kpi-sub">${sp.runs || 0} runs × ${sp.scenarios || 0} scenarios · ${sp.paths || 0} MC paths · Parity ${sp.parity || "n/a"}</div>`;
+      if (state.agentMetric === "speedup") {
+        addLegend("#007d73", "Rust faster (>1×)");
+        addLegend("#c44a3a", "Python faster (<1×)");
+      } else {
+        addLegend("#2463a6", "Python latency (ms)");
+        addLegend("#007d73", "Rust latency (ms)");
+      }
+      items.forEach((r, i) => {
+        const card = document.createElement("div");
+        card.className = "row-card" + (state.selectedIdx === i ? " active" : "");
+        const pVal = r.py ? r.py[state.agentMetric === "speedup" ? "p50" : state.agentMetric] : null;
+        const rVal = r.rs ? r.rs[state.agentMetric === "speedup" ? "p50" : state.agentMetric] : null;
+        const metricTxt = state.agentMetric === "speedup"
+          ? (r.speedup != null ? `${fmtNum(r.speedup, 2)}×` : "n/a")
+          : `${rVal != null ? fmtNum(rVal, 2) : "—"} ms`;
+        card.innerHTML = `
+          <div class="row-left">
+            <span class="num-dot" style="background:${agentColor(r.agent)}">${r.agent[0]}</span>
+            <div>
+              <div class="row-name">${r.label}</div>
+              <div class="row-meta">${r.agent} · Py ${pVal != null ? fmtNum(pVal, 2) + 'ms' : 'skip'}</div>
+            </div>
+          </div>
+          <div class="row-right">
+            <div><strong>${metricTxt}</strong></div>
+            <div class="${(r.speedup||0)>=1?'pos':'neg'}">${r.speedup != null ? fmtNum(r.speedup, 2) + '×' : (r.parity || '—')}</div>
+          </div>`;
+        card.onclick = () => { state.selectedIdx = state.selectedIdx === i ? -1 : i; renderSidebar(); draw(); };
+        rowsEl.appendChild(card);
+      });
+    }
+  }
+
+  function agentColor(agent) {
+    if (agent === "SENTINEL") return "#c44a3a";
+    if (agent === "ORACLE") return "#c98a12";
+    return "#2463a6";
+  }
+
+  function filteredAgentRows() {
+    const rows = data.rows || [];
+    if (state.agentFilter === "ALL") return rows;
+    return rows.filter(r => r.agent === state.agentFilter);
+  }
+
+  // Canvas & 3D projection
+  const canvas = document.getElementById("canvas");
+  const stage = document.getElementById("stage");
+  const tooltip = document.getElementById("tooltip");
+  const ctx = canvas.getContext("2d");
+  let hitTargets = [];
+
+  function resize() {
+    const rect = stage.getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.max(300, Math.round(rect.width * dpr));
+    canvas.height = Math.max(360, Math.round(rect.height * dpr));
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return { w: rect.width, h: Math.max(360, rect.height) };
+  }
+
+  function project(nx, ny, nz, w, h) {
+    // Normalized coordinates in [-1, 1] x [-1, 1] x [0, 1] -> centered at z=0.45
+    const x = nx, y = ny, z = (nz - 0.45) * 1.25;
+    const cy = Math.cos(state.yaw), sy = Math.sin(state.yaw);
+    const cp = Math.cos(state.pitch), sp = Math.sin(state.pitch);
+    const rx = x * cy - y * sy;
+    const ry = x * sy + y * cy;
+    const rz = z;
+    const ty = ry * cp - rz * sp;
+    const tz = ry * sp + rz * cp;
+    const dist = 3.85;
+    const persp = dist / (dist + ty * 0.65);
+    const scale = Math.min(w, h) * 0.34 * state.zoom * persp;
+    return {
+      sx: w * 0.5 + rx * scale,
+      sy: h * 0.52 - tz * scale,
+      depth: ty,
+    };
+  }
+
+  function norm(v, lo, hi) {
+    if (!Number.isFinite(v)) return 0;
+    if (hi <= lo) return 0.5;
+    return (v - lo) / (hi - lo);
+  }
+
+  function drawAxes(w, h, labels, ticks) {
+    const axisCol = cssVar("--axis");
+    const gridCol = cssVar("--grid");
+    const paneCol = cssVar("--pane");
+    const muted = cssVar("--muted");
+
+    // Floor pane
+    const f = [
+      project(-1, -1, 0, w, h),
+      project( 1, -1, 0, w, h),
+      project( 1,  1, 0, w, h),
+      project(-1,  1, 0, w, h),
+    ];
+    ctx.beginPath();
+    ctx.moveTo(f[0].sx, f[0].sy);
+    for (let i = 1; i < 4; i++) ctx.lineTo(f[i].sx, f[i].sy);
+    ctx.closePath();
+    ctx.fillStyle = paneCol;
+    ctx.fill();
+
+    // Grid lines on floor
+    ctx.strokeStyle = gridCol;
+    ctx.lineWidth = 1;
+    for (let i = 0; i <= 4; i++) {
+      const t = -1 + i * 0.5;
+      const a = project(t, -1, 0, w, h), b = project(t, 1, 0, w, h);
+      ctx.beginPath(); ctx.moveTo(a.sx, a.sy); ctx.lineTo(b.sx, b.sy); ctx.stroke();
+      const c = project(-1, t, 0, w, h), d = project(1, t, 0, w, h);
+      ctx.beginPath(); ctx.moveTo(c.sx, c.sy); ctx.lineTo(d.sx, d.sy); ctx.stroke();
+    }
+
+    // Back wall gridlines (z)
+    for (let i = 1; i <= 4; i++) {
+      const z = i / 4;
+      const a = project(-1, 1, z, w, h), b = project(1, 1, z, w, h);
+      ctx.beginPath(); ctx.moveTo(a.sx, a.sy); ctx.lineTo(b.sx, b.sy); ctx.stroke();
+      const c = project(-1, -1, z, w, h), d = project(-1, 1, z, w, h);
+      ctx.beginPath(); ctx.moveTo(c.sx, c.sy); ctx.lineTo(d.sx, d.sy); ctx.stroke();
+    }
+
+    // Main axes
+    ctx.strokeStyle = axisCol;
+    ctx.lineWidth = 1.4;
+    [
+      [[-1, -1, 0], [1, -1, 0]],
+      [[-1, -1, 0], [-1, 1, 0]],
+      [[-1, -1, 0], [-1, -1, 1]],
+    ].forEach(([p0, p1]) => {
+      const a = project(p0[0], p0[1], p0[2], w, h);
+      const b = project(p1[0], p1[1], p1[2], w, h);
+      ctx.beginPath(); ctx.moveTo(a.sx, a.sy); ctx.lineTo(b.sx, b.sy); ctx.stroke();
+    });
+
+    // Axis labels
+    ctx.font = "600 11px -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif";
+    ctx.fillStyle = muted;
+    ctx.textAlign = "center";
+    if (labels.x) {
+      const lx = project(0, -1.24, 0, w, h);
+      ctx.fillText(labels.x, lx.sx, lx.sy);
+    }
+    if (labels.y) {
+      const ly = project(-1.28, 0, 0, w, h);
+      ctx.fillText(labels.y, ly.sx, ly.sy);
+    }
+    if (labels.z) {
+      const lz = project(-1.12, -1.12, 1.09, w, h);
+      ctx.fillText(labels.z, lz.sx, lz.sy);
+    }
+
+    // Minimal ticks
+    ctx.font = "10px -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif";
+    if (ticks) {
+      (ticks.x || []).forEach(([nx, txt]) => {
+        const p = project(nx, -1.09, 0, w, h);
+        ctx.fillText(txt, p.sx, p.sy);
+      });
+      (ticks.y || []).forEach(([ny, txt]) => {
+        const p = project(-1.11, ny, 0, w, h);
+        ctx.fillText(txt, p.sx, p.sy);
+      });
+      (ticks.z || []).forEach(([nz, txt]) => {
+        const p = project(-1.12, -1.06, nz, w, h);
+        ctx.textAlign = "right";
+        ctx.fillText(txt, p.sx, p.sy);
+      });
+      ctx.textAlign = "center";
+    }
+  }
+
+  function pushQuad(list, pts3, fill, stroke, alpha = 1, meta = null, w, h) {
+    const pp = pts3.map(p => project(p[0], p[1], p[2], w, h));
+    const depth = (pp[0].depth + pp[1].depth + pp[2].depth + pp[3].depth) / 4;
+    list.push({ type: "quad", pp, fill, stroke, alpha, depth, meta });
+  }
+
+  function pushBox(list, cx, cy, z0, z1, hx, hy, color, label, meta, w, h, highlight = false) {
+    const shade = (c, f) => {
+      const m = c.match(/\d+/g);
+      if (!m) return c;
+      return `rgb(${Math.min(255, Math.round(m[0]*f))},${Math.min(255, Math.round(m[1]*f))},${Math.min(255, Math.round(m[2]*f))})`;
+    };
+    const stroke = highlight ? "#ffffff" : "rgba(255,255,255,0.28)";
+    const alpha = highlight ? 0.98 : 0.9;
+    const x0 = cx - hx, x1 = cx + hx, y0 = cy - hy, y1 = cy + hy;
+    pushQuad(list, [[x0,y0,z1],[x1,y0,z1],[x1,y1,z1],[x0,y1,z1]], shade(color, 1.12), stroke, alpha, meta, w, h);
+    pushQuad(list, [[x0,y0,z0],[x1,y0,z0],[x1,y0,z1],[x0,y0,z1]], shade(color, 0.95), stroke, alpha, meta, w, h);
+    pushQuad(list, [[x1,y0,z0],[x1,y1,z0],[x1,y1,z1],[x1,y0,z1]], shade(color, 0.82), stroke, alpha, meta, w, h);
+    pushQuad(list, [[x1,y1,z0],[x0,y1,z0],[x0,y1,z1],[x1,y1,z1]], shade(color, 0.72), stroke, alpha, meta, w, h);
+    pushQuad(list, [[x0,y1,z0],[x0,y0,z0],[x0,y0,z1],[x0,y1,z1]], shade(color, 0.88), stroke, alpha, meta, w, h);
+    if (meta) {
+      const top = project(cx, cy, z1, w, h);
+      hitTargets.push({ x: top.sx, y: top.sy, r: 16, meta });
+    }
+    if (label) {
+      const p = project(cx, cy, z1 + 0.06, w, h);
+      list.push({ type: "label", sx: p.sx, sy: p.sy, depth: p.depth - 0.05, text: label, highlight });
+    }
+  }
+
+  function renderPrims(list) {
+    list.sort((a, b) => b.depth - a.depth);
+    for (const item of list) {
+      if (item.type === "quad") {
+        ctx.save();
+        ctx.globalAlpha = item.alpha;
+        ctx.beginPath();
+        ctx.moveTo(item.pp[0].sx, item.pp[0].sy);
+        for (let i = 1; i < item.pp.length; i++) ctx.lineTo(item.pp[i].sx, item.pp[i].sy);
+        ctx.closePath();
+        if (item.fill) { ctx.fillStyle = item.fill; ctx.fill(); }
+        if (item.stroke) { ctx.strokeStyle = item.stroke; ctx.lineWidth = 0.7; ctx.stroke(); }
+        ctx.restore();
+      } else if (item.type === "line") {
+        ctx.save();
+        ctx.strokeStyle = item.color;
+        ctx.lineWidth = item.lw || 1.2;
+        if (item.dash) ctx.setLineDash(item.dash);
+        ctx.beginPath();
+        ctx.moveTo(item.a.sx, item.a.sy);
+        ctx.lineTo(item.b.sx, item.b.sy);
+        ctx.stroke();
+        ctx.restore();
+      } else if (item.type === "dot") {
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(item.sx, item.sy, item.r, 0, Math.PI * 2);
+        ctx.fillStyle = item.fill;
+        ctx.fill();
+        ctx.lineWidth = item.highlight ? 2.6 : 1.5;
+        ctx.strokeStyle = "#ffffff";
+        ctx.stroke();
+        if (item.text) {
+          ctx.fillStyle = "#ffffff";
+          ctx.font = "700 10px -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText(item.text, item.sx, item.sy + 0.5);
+        }
+        ctx.restore();
+      } else if (item.type === "label") {
+        ctx.save();
+        ctx.font = (item.highlight ? "700 " : "600 ") + "10.5px -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillStyle = cssVar("--ink");
+        ctx.fillText(item.text, item.sx, item.sy);
+        ctx.restore();
+      }
+    }
+  }
+
+  function drawSurface(w, h) {
+    const xs = data.xs || [];
+    const ys = data.ys || [];
+    const isVal = kind === "valuation";
+    const ref = Number(data.reference || 1);
+    const matrix = isVal
+      ? data.z_grid
+      : (state.stressMode === "loss" ? data.z_loss : data.z_remaining);
+    if (!xs.length || !ys.length || !matrix) return;
+
+    let zMin = Infinity, zMax = -Infinity;
+    for (const row of matrix) for (const v of row) {
+      if (v < zMin) zMin = v;
+      if (v > zMax) zMax = v;
+    }
+    if (isVal) { zMin = Math.min(zMin, ref * 0.9); zMax = Math.max(zMax, ref * 1.1); }
+    else { zMin = 0; zMax = Math.max(zMax, ref); }
+
+    const ticks = {
+      x: [[-1, isVal ? `${xs[0]}%` : `${xs[0]}%`], [0, isVal ? `${xs[Math.floor(xs.length/2)]}%` : "50%"], [1, isVal ? `+${xs[xs.length-1]}%` : `${xs[xs.length-1]}%`]],
+      y: [[-1, isVal ? `${ys[0].toFixed(0)}×` : `${ys[0]}%`], [0, isVal ? `${ys[Math.floor(ys.length/2)].toFixed(0)}×` : `${ys[Math.floor(ys.length/2)]}%`], [1, isVal ? `${ys[ys.length-1].toFixed(0)}×` : `${ys[ys.length-1]}%`]],
+      z: [[0, isVal ? fmtINR(zMin, 0) : "₹0"], [0.5, fmtINR((zMin + zMax) / 2, 0)], [1, fmtINR(zMax, 0)]],
+    };
+    drawAxes(w, h, {
+      x: isVal ? "EPS change (%)" : "Exposure retained (%)",
+      y: isVal ? "P/E multiple" : "Market fall (%)",
+      z: isVal ? "Implied price (INR)" : (state.stressMode === "loss" ? "Loss (INR)" : "Remaining (INR)"),
+    }, ticks);
+
+    const prims = [];
+    const nx = xs.length, ny = ys.length;
+    const xLo = xs[0], xHi = xs[nx - 1], yLo = ys[0], yHi = ys[ny - 1];
+
+    // Optional reference plane
+    if (state.showRef) {
+      const zr = norm(ref, zMin, zMax);
+      const planeColor = isVal ? "rgba(201,138,18,0.18)" : "rgba(36,99,166,0.14)";
+      const planeStroke = isVal ? "rgba(201,138,18,0.65)" : "rgba(36,99,166,0.55)";
+      pushQuad(prims, [[-1,-1,zr],[1,-1,zr],[1,1,zr],[-1,1,zr]], planeColor, planeStroke, 0.9, null, w, h);
+    }
+
+    // Surface quads
+    const rStops = isVal ? RAMPS.valuation : RAMPS.stress;
+    for (let j = 0; j < ny - 1; j++) {
+      for (let i = 0; i < nx - 1; i++) {
+        const z00 = matrix[j][i], z10 = matrix[j][i+1], z11 = matrix[j+1][i+1], z01 = matrix[j+1][i];
+        const avg = (z00 + z10 + z11 + z01) / 4;
+        const t = norm(avg, zMin, zMax);
+        const colorT = (!isVal && state.stressMode === "remaining") ? (1 - t) : t;
+        const fill = ramp(colorT, rStops);
+        const px0 = -1 + 2 * norm(xs[i], xLo, xHi), px1 = -1 + 2 * norm(xs[i+1], xLo, xHi);
+        const py0 = -1 + 2 * norm(ys[j], yLo, yHi), py1 = -1 + 2 * norm(ys[j+1], yLo, yHi);
+        pushQuad(prims, [
+          [px0, py0, norm(z00, zMin, zMax)],
+          [px1, py0, norm(z10, zMin, zMax)],
+          [px1, py1, norm(z11, zMin, zMax)],
+          [px0, py1, norm(z01, zMin, zMax)],
+        ], fill, "rgba(255,255,255,0.22)", 0.88, null, w, h);
+        // Hover target per coarse cell
+        if (i % 2 === 0 && j % 2 === 0) {
+          const mid = project((px0+px1)/2, (py0+py1)/2, t, w, h);
+          const pctDelta = isVal ? ((avg / ref - 1) * 100) : (-(state.stressMode === "loss" ? avg : ref - avg) / ref * 100);
+          hitTargets.push({
+            x: mid.sx, y: mid.sy, r: 12,
+            meta: {
+              title: isVal ? `${data.symbol} Surface Point` : "Portfolio Crash Point",
+              rows: isVal ? [
+                ["EPS change", fmtPct(xs[i], 0)],
+                ["P/E multiple", fmtNum(ys[j], 1) + "×"],
+                ["Implied price", fmtINR(avg)],
+                ["vs Current", fmtPct(pctDelta)],
+              ] : [
+                ["Exposure", `${xs[i]}%`],
+                ["Market fall", `${ys[j]}%`],
+                [state.stressMode === "loss" ? "Loss" : "Remaining", fmtINR(avg)],
+                ["Portfolio Δ", fmtPct(pctDelta)],
+              ],
+            },
+          });
+        }
+      }
+    }
+
+    // Scenario markers
+    (data.scenarios || []).forEach((s, idx) => {
+      const zv = isVal ? s.inr : (state.stressMode === "loss" ? s.inr : ref - s.inr);
+      const sx = -1 + 2 * norm(isVal ? s.eps_change : 100, xLo, xHi);
+      const sy = -1 + 2 * norm(isVal ? s.multiple : s.decline, yLo, yHi);
+      const sz = norm(zv, zMin, zMax);
+      const pt = project(sx, sy, sz, w, h);
+      const base = project(sx, sy, 0, w, h);
+      const hl = state.selectedIdx === idx;
+      prims.push({ type: "line", a: base, b: pt, color: hl ? "#ffffff" : "rgba(15,37,55,0.65)", lw: hl ? 2 : 1.2, dash: [3, 3], depth: pt.depth + 0.01 });
+      prims.push({
+        type: "dot", sx: pt.sx, sy: pt.sy, r: hl ? 12 : 9.5,
+        fill: isVal ? (idx === 1 ? "#007d73" : "#173c68") : (idx === 2 ? "#cb493b" : "#c98a12"),
+        text: String(idx + 1), highlight: hl, depth: pt.depth - 0.15,
+      });
+      hitTargets.push({
+        x: pt.sx, y: pt.sy, r: 16,
+        meta: {
+          title: `Scenario ${idx + 1}: ${s.case}`,
+          rows: [
+            [isVal ? "Implied price" : (state.stressMode === "loss" ? "Estimated loss" : "Remaining value"), fmtINR(zv)],
+            ["Change vs ref", fmtPct(isVal ? s.percent : -s.percent)],
+            ["Reference", fmtINR(ref)],
+          ],
+        },
+      });
+    });
+
+    renderPrims(prims);
+  }
+
+  function drawPeers(w, h) {
+    const pts = data.points || [];
+    if (!pts.length) return;
+    const xs = pts.map(p => p.primary);
+    const ys = pts.map(p => p.roe_pct);
+    const zs = pts.map(p => p.risk_val);
+    const xLo = Math.min(...xs) * 0.88, xHi = Math.max(...xs) * 1.12;
+    const yLo = Math.min(...ys) * 0.85, yHi = Math.max(...ys) * 1.15;
+    const zLo = 0, zHi = Math.max(0.01, Math.max(...zs) * 1.2);
+
+    drawAxes(w, h, {
+      x: (data.primary_label || "Multiple") + " (×)",
+      y: "ROE (%)",
+      z: data.risk_label || "Risk",
+    }, {
+      x: [[-1, fmtNum(xLo, 1) + "×"], [0, fmtNum((xLo+xHi)/2, 1) + "×"], [1, fmtNum(xHi, 1) + "×"]],
+      y: [[-1, fmtNum(yLo, 0) + "%"], [0, fmtNum((yLo+yHi)/2, 0) + "%"], [1, fmtNum(yHi, 0) + "%"]],
+      z: [[0, fmtNum(zLo, 1)], [0.5, fmtNum(zHi/2, 2)], [1, fmtNum(zHi, 2)]],
+    });
+
+    const prims = [];
+    if (state.showRef && data.median_primary != null) {
+      const mx = -1 + 2 * norm(data.median_primary, xLo, xHi);
+      pushQuad(prims, [[mx,-1,0],[mx,1,0],[mx,1,1],[mx,-1,1]], "rgba(201,138,18,0.16)", "rgba(201,138,18,0.7)", 0.9, null, w, h);
+    }
+
+    pts.forEach((p, idx) => {
+      const px = -1 + 2 * norm(p.primary, xLo, xHi);
+      const py = -1 + 2 * norm(p.roe_pct, yLo, yHi);
+      const pz = norm(p.risk_val, zLo, zHi);
+      const hl = state.selectedIdx === idx;
+      const color = idx === 0 ? "rgb(0,125,115)" : "rgb(36,99,166)";
+      const vsMed = data.median_primary ? ((p.primary / data.median_primary - 1) * 100) : null;
+      const meta = {
+        title: `${p.symbol}${idx === 0 ? " (Target)" : ""}`,
+        rows: [
+          [data.primary_label || "Multiple", fmtNum(p.primary, 2) + "×"],
+          ["vs Peer median", vsMed != null ? fmtPct(vsMed) : "—"],
+          ["ROE", fmtNum(p.roe_pct, 1) + "%"],
+          [data.risk_label || "Risk", fmtNum(p.risk_val, 2)],
+        ],
+      };
+      if (state.peerStyle === "columns") {
+        pushBox(prims, px, py, 0, Math.max(0.04, pz), 0.09, 0.09, color, p.symbol.replace(/^(NSE|BSE):/, ""), meta, w, h, hl);
+      } else {
+        const pt = project(px, py, pz, w, h);
+        const base = project(px, py, 0, w, h);
+        prims.push({ type: "line", a: base, b: pt, color: "rgba(100,128,152,0.5)", lw: 1.2, dash: [3,3], depth: pt.depth + 0.02 });
+        prims.push({ type: "dot", sx: pt.sx, sy: pt.sy, r: hl ? 13 : 10, fill: color, text: String(idx + 1), highlight: hl, depth: pt.depth - 0.1 });
+        prims.push({ type: "label", sx: pt.sx, sy: pt.sy - 16, text: p.symbol.replace(/^(NSE|BSE):/, ""), highlight: hl, depth: pt.depth - 0.12 });
+        hitTargets.push({ x: pt.sx, y: pt.sy, r: 16, meta });
+      }
+    });
+    renderPrims(prims);
+  }
+
+  function drawAgents(w, h) {
+    const rows = filteredAgentRows();
+    if (!rows.length) return;
+    const isSp = state.agentMetric === "speedup";
+    let zMax = 0.01;
+    rows.forEach(r => {
+      if (isSp) zMax = Math.max(zMax, r.speedup || 0);
+      else {
+        if (r.py && r.py[state.agentMetric] != null) zMax = Math.max(zMax, r.py[state.agentMetric]);
+        if (r.rs && r.rs[state.agentMetric] != null) zMax = Math.max(zMax, r.rs[state.agentMetric]);
+      }
+    });
+    zMax *= 1.15;
+
+    drawAxes(w, h, {
+      x: "Scenario",
+      y: isSp ? "Agent" : "Backend",
+      z: isSp ? "Speedup (×)" : `${state.agentMetric} latency (ms)`,
+    }, {
+      x: rows.length > 1 ? [[-0.85, rows[0].short], [0.85, rows[rows.length-1].short]] : [[0, rows[0].short]],
+      y: isSp ? [[0, "Rs/Py"]] : [[-0.45, "Python"], [0.45, "Rust"]],
+      z: [[0, "0"], [0.5, fmtNum(zMax/2, isSp ? 1 : 2)], [1, fmtNum(zMax, isSp ? 1 : 2)]],
+    });
+
+    const prims = [];
+    if (isSp && zMax >= 1) {
+      const z1 = norm(1.0, 0, zMax);
+      pushQuad(prims, [[-1,-1,z1],[1,-1,z1],[1,1,z1],[-1,1,z1]], "rgba(201,138,18,0.14)", "rgba(201,138,18,0.7)", 0.9, null, w, h);
+    }
+
+    const n = rows.length;
+    const step = n > 1 ? 1.7 / (n - 1) : 0;
+    const hx = Math.min(0.11, n > 1 ? step * 0.34 : 0.16);
+    rows.forEach((r, i) => {
+      const x = n > 1 ? -0.85 + i * step : 0;
+      const hl = state.selectedIdx === i;
+      if (isSp) {
+        const sp = r.speedup || 0;
+        const color = sp >= 1 ? "rgb(0,125,115)" : "rgb(196,74,58)";
+        const meta = {
+          title: `${r.label} (${r.agent})`,
+          rows: [
+            ["Speedup", r.speedup != null ? fmtNum(r.speedup, 2) + "×" : "n/a"],
+            ["Py p50", r.py ? fmtNum(r.py.p50, 3) + " ms" : "skipped"],
+            ["Rs p50", r.rs ? fmtNum(r.rs.p50, 3) + " ms" : "n/a"],
+            ["Parity", r.parity || "—"],
+          ],
+        };
+        pushBox(prims, x, 0, 0, norm(sp, 0, zMax), hx, 0.22, color, r.short, meta, w, h, hl);
+      } else {
+        const pyV = r.py && r.py[state.agentMetric] != null ? r.py[state.agentMetric] : 0;
+        const rsV = r.rs && r.rs[state.agentMetric] != null ? r.rs[state.agentMetric] : 0;
+        const metaPy = {
+          title: `${r.label} · Python`,
+          rows: [
+            ["Agent", r.agent],
+            ["p50 / p95 / mean", r.py ? `${fmtNum(r.py.p50, 3)} / ${fmtNum(r.py.p95, 3)} / ${fmtNum(r.py.mean, 3)} ms` : "skipped"],
+            ["Speedup", r.speedup != null ? fmtNum(r.speedup, 2) + "×" : "n/a"],
+          ],
+        };
+        const metaRs = {
+          title: `${r.label} · Rust`,
+          rows: [
+            ["Agent", r.agent],
+            ["p50 / p95 / mean", r.rs ? `${fmtNum(r.rs.p50, 3)} / ${fmtNum(r.rs.p95, 3)} / ${fmtNum(r.rs.mean, 3)} ms` : "n/a"],
+            ["Parity", r.parity || "—"],
+          ],
+        };
+        if (r.py && r.py[state.agentMetric] != null) {
+          pushBox(prims, x, -0.45, 0, norm(pyV, 0, zMax), hx, 0.16, "rgb(36,99,166)", "", metaPy, w, h, hl);
+        }
+        if (r.rs && r.rs[state.agentMetric] != null) {
+          pushBox(prims, x, 0.45, 0, norm(rsV, 0, zMax), hx, 0.16, "rgb(0,125,115)", r.short, metaRs, w, h, hl);
+        }
+      }
+    });
+    renderPrims(prims);
+  }
+
+  function draw() {
+    hitTargets = [];
+    const { w, h } = resize();
+    ctx.clearRect(0, 0, w, h);
+    if (kind === "valuation" || kind === "stress") drawSurface(w, h);
+    else if (kind === "peers") drawPeers(w, h);
+    else if (kind === "agents") drawAgents(w, h);
+  }
+
+  function tick() {
+    if (!state.autoOrbit) return;
+    state.yaw += 0.006;
+    draw();
+    requestAnimationFrame(tick);
+  }
+
+  // Pointer orbit, zoom & hover tooltip
+  let dragging = false, lastX = 0, lastY = 0;
+  canvas.addEventListener("pointerdown", (e) => {
+    dragging = true;
+    lastX = e.clientX; lastY = e.clientY;
+    canvas.classList.add("dragging");
+    canvas.setPointerCapture(e.pointerId);
+    if (state.autoOrbit) {
+      state.autoOrbit = false;
+      orbitBtn.textContent = "Auto-orbit: Off";
+      orbitBtn.classList.remove("active");
+    }
+  });
+  canvas.addEventListener("pointermove", (e) => {
+    const rect = canvas.getBoundingClientRect();
+    const mx = e.clientX - rect.left, my = e.clientY - rect.top;
+    if (dragging) {
+      const dx = e.clientX - lastX, dy = e.clientY - lastY;
+      lastX = e.clientX; lastY = e.clientY;
+      state.yaw += dx * 0.01;
+      state.pitch = Math.max(-0.2, Math.min(1.48, state.pitch + dy * 0.01));
+      presetBtns.forEach(b => b.classList.remove("active"));
+      tooltip.style.display = "none";
+      draw();
+      return;
+    }
+    // Hit test nearest target
+    let best = null, bestD = 18;
+    for (const t of hitTargets) {
+      const d = Math.hypot(mx - t.x, my - t.y);
+      if (d <= t.r && d < bestD) { best = t; bestD = d; }
+    }
+    if (best && best.meta) {
+      tooltip.innerHTML = `<div class="tt-title">${best.meta.title}</div>` +
+        best.meta.rows.map(([k, v]) => `<div class="tt-row"><span class="tt-k">${k}</span><span class="tt-v">${v}</span></div>`).join("");
+      tooltip.style.display = "block";
+      const left = Math.min(rect.width - 210, Math.max(8, mx + 14));
+      const top = Math.min(rect.height - 96, Math.max(8, my - 12));
+      tooltip.style.left = left + "px";
+      tooltip.style.top = top + "px";
+    } else {
+      tooltip.style.display = "none";
+    }
+  });
+  canvas.addEventListener("pointerup", () => { dragging = false; canvas.classList.remove("dragging"); });
+  canvas.addEventListener("pointerleave", () => { dragging = false; canvas.classList.remove("dragging"); tooltip.style.display = "none"; });
+  canvas.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    state.zoom = Math.max(0.55, Math.min(2.1, state.zoom * (e.deltaY > 0 ? 0.92 : 1.08)));
+    draw();
+  }, { passive: false });
+
+  window.addEventListener("resize", draw);
+  if (window.matchMedia) {
+    window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", draw);
+  }
+
+  rebuildModeControls();
+  renderSidebar();
+  draw();
+})();
+</script>
+</body>
+</html>

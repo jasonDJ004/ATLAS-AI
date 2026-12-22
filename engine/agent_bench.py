@@ -645,14 +645,33 @@ def _format_table(report: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+def export_3d_html(report: dict[str, Any], path: str) -> str:
+    """Write live interactive 3D comparison HTML via engine.visuals.agents_compare."""
+    from pathlib import Path
+    from .visuals import agents_compare
+
+    target = Path(path)
+    if target.suffix.lower() not in (".html", ".htm"):
+        raise ValueError("Only .html/.htm output is permitted; PNG/PDF/SVG/JPG exports are disabled.")
+    payload = agents_compare(report, fmt="html", synthetic=True)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(payload["html"], encoding="utf-8")
+    return str(target)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="ATLAS-AI 100x multi-agent benchmark harness")
     parser.add_argument("--runs", type=int, default=DEFAULT_RUNS)
     parser.add_argument("--paths", type=int, default=DEFAULT_PATHS)
     parser.add_argument("--seed", type=int, default=DEFAULT_SEED)
     parser.add_argument("--json", action="store_true")
+    parser.add_argument("--export-3d-html", dest="export_3d_html", default=None)
     args = parser.parse_args()
     report = compare_backends(runs=args.runs, paths=args.paths, seed=args.seed)
+    if args.export_3d_html:
+        written = export_3d_html(report, args.export_3d_html)
+        if not args.json:
+            print(f"Live 3D HTML exported to {written}")
     if args.json:
         print(json.dumps(report, indent=2, allow_nan=False))
     else:

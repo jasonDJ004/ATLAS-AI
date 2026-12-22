@@ -130,8 +130,8 @@ def review(prices, records=None, benchmark="NIFTY"):
     )
 
 
-def visual_brief(as_of, *, scenario=None, stock=None, fmt="png", synthetic=False):
-    """Render one 3D chart from an existing analysis without rerunning models."""
+def visual_brief(as_of, *, scenario=None, stock=None, fmt="html", synthetic=False):
+    """Return one live interactive 3D HTML chart from an existing analysis without rerunning models."""
     from . import visuals
 
     if (scenario is None) == (stock is None):

@@ -1,13 +1,39 @@
-"""Local 3D sensitivity charts. Inputs are dated assumptions, never trading signals."""
+"""Live interactive 3D HTML sensitivity charts. Static images and PDFs are disabled."""
 
 from datetime import date
-from hashlib import sha256
-from io import BytesIO
-from math import isfinite
 import json
+from math import isfinite
+from pathlib import Path
 import re
 
-from .storage import ROOT, checked, private_dir, write_private
+TEMPLATE_PATH = Path(__file__).with_name("visuals_3d.html")
+BLOCKED_FORMATS = frozenset({"png", "pdf", "svg", "jpg", "jpeg"})
+DISABLED_MSG = (
+    "Static image and PDF generation is disabled; use live interactive 3D HTML ('html')."
+)
+
+_AGENT_SCENARIO_META = {
+    "normal_portfolio": ("ATLAS", "Normal Portfolio", "Portfolio"),
+    "crash_stress": ("SENTINEL", "Crash Stress", "Crash"),
+    "critical_veto": ("SENTINEL", "Critical Veto", "Veto"),
+    "protected_sale_block": ("SENTINEL", "Protected Block", "Protect"),
+    "stale_data_wait": ("ATLAS", "Stale Data WAIT", "Stale"),
+    "peer_valuation_check": ("ORACLE", "Peer Valuation", "Peers"),
+    "technical_20bar_range": ("ORACLE", "20-Bar Range", "20-Bar"),
+    "screener_ranking": ("ORACLE", "Screener Rank", "Screener"),
+    "intelligence_snapshot": ("ORACLE", "Intel Snapshot", "Intel"),
+}
+
+
+def _check_fmt(fmt):
+    if not isinstance(fmt, str):
+        raise ValueError(DISABLED_MSG)
+    norm = fmt.strip().lower()
+    if norm in BLOCKED_FORMATS:
+        raise ValueError(DISABLED_MSG)
+    if norm != "html":
+        raise ValueError(DISABLED_MSG)
+    return norm
 
 
 def _amount(x):
@@ -21,352 +47,254 @@ def _amount(x):
     return float(x)
 
 
-def valuation(symbol, as_of, price, eps, multiples, *, synthetic=False, fmt="png"):
-    """Price surface over EPS changes and three explicit P/E assumptions."""
+def _safe_json(obj):
+    raw = json.dumps(obj, allow_nan=False, separators=(",", ":"))
+    return (
+        raw.replace("</", "<\\/")
+        .replace("<!--", "<\\!--")
+        .replace("\u2028", "\\u2028")
+        .replace("\u2029", "\\u2029")
+    )
+
+
+def render_3d_html(payload):
+    """Inject a JSON-serializable 3D payload into the offline HTML5 Canvas viewer."""
+    template = TEMPLATE_PATH.read_text(encoding="utf-8")
+    marker = "__ATLAS_3D_DATA__"
+    if marker not in template:
+        raise RuntimeError("Missing data placeholder in visuals_3d.html")
+    return template.replace(marker, _safe_json(payload), 1)
+
+
+def _build_response(kind, title, as_of, synthetic, data, extra=None):
+    payload = dict(
+        kind=kind,
+        title=title,
+        as_of=as_of,
+        synthetic=bool(synthetic),
+        format="html",
+        interactive_3d=True,
+        data=data,
+    )
+    html = render_3d_html(payload)
+    result = dict(payload, html=html)
+    if extra:
+        result.update(extra)
+    return result
+
+
+def _linspace(start, stop, count):
+    if count <= 1:
+        return [float(start)]
+    step = (stop - start) / (count - 1)
+    return [round(start + i * step, 4) for i in range(count)]
+
+
+def valuation(symbol, as_of, price, eps, multiples, *, synthetic=False, fmt="html"):
+    """Live 3D price surface over EPS changes and three explicit P/E assumptions."""
+    _check_fmt(fmt)
     if not re.fullmatch(r"(?:NSE:|BSE:)?[A-Z0-9][A-Z0-9.&_-]{0,17}", symbol):
         raise ValueError("Use an exchange symbol")
     price, eps = _amount(price), _amount(eps)
     low, base, high = map(_amount, multiples)
     if not low < base < high:
         raise ValueError("Supply three increasing P/E assumptions")
+    day = date.fromisoformat(as_of).strftime("%d %b %Y")
     points = [(-20, low), (0, base), (0, high)]
-    rows = [
-        (f"{'EPS −20%' if x else 'Flat EPS'}   /   {y:g}× P/E", eps * (1 + x / 100) * y)
+    scenarios = [
+        dict(
+            case=f"{'EPS −20%' if x else 'Flat EPS'}   /   {y:g}× P/E",
+            eps_change=x,
+            multiple=y,
+            inr=round(eps * (1 + x / 100.0) * y, 4),
+            percent=round(((eps * (1 + x / 100.0) * y) / price - 1.0) * 100.0, 4),
+        )
         for x, y in points
     ]
-    return _render("valuation", symbol, as_of, price, eps, points, rows, synthetic, fmt)
+    xs = _linspace(-30, 20, 15)
+    ys = _linspace(low, high, 13)
+    z_grid = [[round(eps * (1 + x / 100.0) * y, 2) for x in xs] for y in ys]
+    data = dict(
+        symbol=symbol,
+        reference=price,
+        eps=eps,
+        xs=xs,
+        ys=ys,
+        z_grid=z_grid,
+        scenarios=scenarios,
+        subtitle="EPS shock × P/E multiple implied price surface vs current price plane.",
+        footnote="Implied price = EPS × P/E. Dividends and charges excluded.",
+    )
+    return _build_response(
+        "valuation",
+        f"{symbol} · Implied Share Price",
+        day,
+        synthetic,
+        data,
+        extra=dict(scenarios=scenarios, reference=price),
+    )
 
 
-def stress(as_of, invested, *, synthetic=False, fmt="png"):
-    """Direct market shock × invested exposure, with cash excluded."""
+def stress(as_of, invested, *, synthetic=False, fmt="html"):
+    """Live 3D portfolio crash surface × invested exposure, with cash excluded."""
+    _check_fmt(fmt)
     invested = _amount(invested)
-    points = [(100, 10), (100, 20), (100, 30)]
-    rows = [(f"{y}% decline", invested * y / 100) for _, y in points]
-    return _render(
-        "stress", "Portfolio", as_of, invested, 1, points, rows, synthetic, fmt
-    )
-
-
-def _render(kind, name, as_of, reference, eps, points, rows, synthetic, fmt):
-    if fmt not in ("png", "pdf"):
-        raise ValueError("Choose png or pdf")
     day = date.fromisoformat(as_of).strftime("%d %b %Y")
-    stock = kind == "valuation"
-    key = json.dumps(
-        [2, kind, name, day, reference, eps, points, synthetic, fmt], allow_nan=False
-    )
-    path = checked(
-        ROOT / "reports" / f"{kind}-{sha256(key.encode()).hexdigest()[:24]}.{fmt}", ROOT
-    )
-    metrics = [
-        dict(case=k, inr=v, percent=(v / reference - int(stock)) * 100) for k, v in rows
+    declines = (10, 20, 30)
+    scenarios = [
+        dict(
+            case=f"{d}% decline",
+            decline=d,
+            inr=round(invested * d / 100.0, 4),
+            percent=float(d),
+        )
+        for d in declines
     ]
-    result = dict(
-        chart=path,
-        scenarios=metrics,
-        reference=reference,
-        as_of=day,
-        synthetic=synthetic,
+    xs = _linspace(0, 100, 13)
+    ys = _linspace(0, 40, 13)
+    z_loss = [[round(invested * (x / 100.0) * (y / 100.0), 2) for x in xs] for y in ys]
+    z_remaining = [[round(invested - v, 2) for v in row] for row in z_loss]
+    data = dict(
+        reference=invested,
+        xs=xs,
+        ys=ys,
+        z_loss=z_loss,
+        z_remaining=z_remaining,
+        scenarios=scenarios,
+        subtitle="Portfolio drawdown loss & remaining value vs invested baseline (cash excluded).",
+        footnote="Loss = invested value × exposure retained × market decline. Uniform shock.",
     )
-    if path.exists() and path.stat().st_size:
-        return result
-    private_dir(path.parent)
-    import numpy as np
-    from matplotlib.figure import Figure
-    from matplotlib.backends.backend_agg import FigureCanvasAgg
-    from matplotlib.colors import LinearSegmentedColormap
-    from matplotlib.lines import Line2D
-    from matplotlib.ticker import MaxNLocator, StrMethodFormatter
-    from matplotlib import rc_context
-
-    ink, sub, accent = "#112b42", "#456079", "#007d73"
-    with rc_context(
-        {"text.usetex": False, "text.parse_math": False, "font.family": "DejaVu Sans"}
-    ):
-        fig = Figure(figsize=(13.6, 7.65), dpi=140, facecolor="#f7f9fb")
-        FigureCanvasAgg(fig)
-
-        def label(x, y, text, size=11, color=ink, weight="normal", align="left"):
-            fig.text(
-                x,
-                y,
-                text,
-                fontsize=size,
-                color=color,
-                weight=weight,
-                ha=align,
-                va="center",
-            )
-
-        def rule(x, end, y):
-            fig.add_artist(
-                Line2D(
-                    [x, end], [y, y], transform=fig.transFigure, color="#cad7df", lw=1
-                )
-            )
-
-        label(0.046, 0.938, "ATLAS   /   3D RESEARCH", 11, accent, "bold")
-        label(
-            0.954,
-            0.938,
-            ("SYNTHETIC DEMO    /    " if synthetic else "SCENARIO ANALYSIS    /    ")
-            + day,
-            10,
-            sub,
-            "bold",
-            "right",
-        )
-        rule(0.046, 0.954, 0.898)
-        label(
-            0.046,
-            0.832,
-            name
-            + (
-                "   /   Implied share price"
-                if stock
-                else "   /   Loss under a market decline"
-            ),
-            23,
-            ink,
-            "bold",
-        )
-        label(
-            0.046,
-            0.768,
-            (
-                "Surface height and colour show price in INR. Higher earnings or P/E raise the implied price."
-                if stock
-                else "Surface height and colour show the loss in INR. Cash is held flat."
-            ),
-            11,
-            sub,
-        )
-        ax = fig.add_axes(
-            [0.015, 0.105, 0.59, 0.635], projection="3d", facecolor="#f7f9fb"
-        )
-        ax.set_box_aspect((1.45, 1, 0.65), zoom=1.09)
-        ax.view_init(elev=25, azim=-54)
-        xs = np.linspace(-30, 20, 26) if stock else np.linspace(0, 100, 26)
-        ys = (
-            np.linspace(points[0][1], points[-1][1], 21)
-            if stock
-            else np.linspace(0, 40, 21)
-        )
-        x, y = np.meshgrid(xs, ys)
-        z = eps * (1 + x / 100) * y if stock else reference * (x / 100) * (y / 100)
-        cmap = LinearSegmentedColormap.from_list(
-            "atlas",
-            (
-                ["#173c68", "#137e99", "#34b9a6", "#ecce69"]
-                if stock
-                else ["#123f62", "#278793", "#f4b85f", "#cb493b"]
-            ),
-        )
-        ax.plot_surface(
-            x, y, z, cmap=cmap, linewidth=0.4, edgecolor="#ffffff65", antialiased=True
-        )
-        ax.set_xticks([-30, -20, -10, 0, 10, 20] if stock else [0, 25, 50, 75, 100])
-        ax.set_yticks([p[1] for p in points] if stock else [0, 10, 20, 30, 40])
-        ax.set_xlabel(
-            "EPS change (%)" if stock else "Exposure retained (%)",
-            labelpad=9,
-            color=ink,
-        )
-        ax.set_ylabel(
-            "P/E multiple" if stock else "Market fall (%)", labelpad=9, color=ink
-        )
-        ax.zaxis.set_major_locator(MaxNLocator(4))
-        ax.zaxis.set_major_formatter(StrMethodFormatter("{x:,.4g}"))
-        ax.tick_params(colors=sub, labelsize=9, pad=1)
-        for axis in [ax.xaxis, ax.yaxis, ax.zaxis]:
-            axis.set_pane_color((0.92, 0.95, 0.97, 1))
-            axis.line.set_color("#abc2cf")
-        from mpl_toolkits.mplot3d import proj3d
-
-        fig.canvas.draw()
-        for i, ((x0, y0), (_, z0)) in enumerate(zip(points, rows)):
-            u, v, _ = proj3d.proj_transform(x0, y0, z0, ax.get_proj())
-            ax.text2D(
-                u,
-                v,
-                str(i + 1),
-                ha="center",
-                va="center",
-                color="white",
-                weight="bold",
-                fontsize=9,
-                zorder=10,
-                bbox=dict(boxstyle="circle,pad=0.36", fc=ink, ec="white", lw=1.4),
-            )
-        label(
-            0.646,
-            0.68,
-            "REFERENCE PRICE" if stock else "INVESTED VALUE",
-            10,
-            sub,
-            "bold",
-        )
-        label(0.646, 0.617, f"₹{reference:,.2f}", 23, ink, "bold")
-        label(
-            0.646,
-            0.556,
-            f"Trailing EPS   ₹{eps:,.2f}" if stock else "Full exposure in each example",
-            11,
-            sub,
-        )
-        for i, m in enumerate(metrics):
-            top = 0.508 - i * 0.121
-            rule(0.646, 0.954, top)
-            label(0.646, top - 0.036, f'{i+1}    {m["case"]}', 10, sub, "bold")
-            label(0.646, top - 0.084, f"₹{m['inr']:,.2f}", 15, ink, "bold")
-            change = m["percent"] * (1 if stock else -1)
-            label(
-                0.954,
-                top - 0.084,
-                f"{change:+.1f}%",
-                13,
-                accent if change >= 0 else "#b23a34",
-                "bold",
-                "right",
-            )
-        rule(0.046, 0.954, 0.093)
-        label(
-            0.046,
-            0.048,
-            (
-                "Implied price = earnings per share × P/E. Dividends and charges excluded."
-                if stock
-                else "Loss = invested value × exposure retained × market decline. Uniform shock across holdings."
-            ),
-            10,
-            sub,
-        )
-        label(0.954, 0.048, "Illustrative assumptions only", 10, ink, "bold", "right")
-        buf = BytesIO()
-        fig.savefig(buf, format=fmt)
-        fig.clear()
-        write_private(path, buf.getvalue())
-    return result
+    return _build_response(
+        "stress",
+        "Portfolio · Market Decline Stress",
+        day,
+        synthetic,
+        data,
+        extra=dict(scenarios=scenarios, reference=invested),
+    )
 
 
-def peers(report, fmt="png"):
-    """Direct peer scatter with readable numeric comparison alongside it."""
-    from .peers import cells, LABELS
+def peers(report, fmt="html"):
+    """Live 3D direct peer comparison columns/scatter with peer median plane."""
+    from .peers import LABELS
 
-    if fmt not in ("png", "pdf"):
-        raise ValueError("Choose png or pdf")
+    _check_fmt(fmt)
     rows = report["rows"]
     main = rows[0]
     if len(rows) > 6:
         raise ValueError("Use the table for more than five peers")
     primary = report["primary"]
-    risk = "gnpa" if main["model"] == "lender" else "debt_equity"
-    keys = (primary, "roe", risk)
+    risk_key = "gnpa" if main["model"] == "lender" else "debt_equity"
+    keys = (primary, "roe", risk_key)
     if len(rows) < 3 or any(r["metrics"][k] is None for r in rows for k in keys):
         raise ValueError(
             "Need a target and at least two peers with complete chart axes"
         )
-    payload = json.dumps([1, report, fmt], sort_keys=True, allow_nan=False)
-    path = checked(
-        ROOT / "reports" / f"peers-{sha256(payload.encode()).hexdigest()[:24]}.{fmt}",
-        ROOT,
+    points = []
+    for r in rows:
+        m = r["metrics"]
+        points.append(
+            dict(
+                symbol=r["symbol"],
+                issuer=r.get("issuer", r["symbol"]),
+                primary=round(float(m[primary]), 4),
+                roe_pct=round(float(m["roe"]) * 100.0, 2),
+                risk_val=round(float(m[risk_key]) * (100.0 if risk_key == "gnpa" else 1.0), 4),
+            )
+        )
+    median_primary = report.get("stats", {}).get(primary, {}).get("median")
+    data = dict(
+        symbol=main["symbol"],
+        industry=main.get("industry", ""),
+        primary_key=primary,
+        primary_label=LABELS[primary],
+        risk_label="GNPA (%)" if risk_key == "gnpa" else "D/E (×)",
+        median_primary=round(float(median_primary), 4) if median_primary is not None else None,
+        premium=report.get("premium"),
+        points=points,
+        subtitle=report.get("brief", ""),
+        footnote=f"{main['period']} · {main['basis'].title()} · Peer median excludes the subject company.",
     )
-    if path.exists() and path.stat().st_size:
-        return path
-    private_dir(path.parent)
-    from matplotlib.figure import Figure
-    from matplotlib.backends.backend_agg import FigureCanvasAgg
-    from matplotlib import rc_context
+    return _build_response(
+        "peers",
+        f"{main['symbol']} · Direct Peer Comparison",
+        main["as_of"],
+        report.get("synthetic", False),
+        data,
+        extra=dict(brief=report.get("brief", "")),
+    )
 
-    with rc_context(
-        {"text.usetex": False, "text.parse_math": False, "font.family": "DejaVu Sans"}
-    ):
-        fig = Figure(figsize=(14, 7.5), dpi=130, facecolor="#f7f9fb")
-        FigureCanvasAgg(fig)
-        ink, teal, sub = "#112b42", "#007d73", "#456079"
 
-        def label(x, y, t, size=11, color=ink, bold=False):
-            fig.text(
-                x,
-                y,
-                t,
-                fontsize=size,
-                color=color,
-                weight="bold" if bold else "normal",
-                va="center",
-            )
+def agents_compare(report, *, fmt="html", synthetic=True, as_of=None):
+    """Convert engine.agent_bench output into a live 3D multi-agent comparison view."""
+    _check_fmt(fmt)
+    py = report["python"]
+    rs = report.get("rust")
+    speedup_map = report.get("speedup") or {}
+    parity_map = (report.get("parity") or {}).get("scenarios") or {}
+    day = date.fromisoformat(as_of).strftime("%d %b %Y") if as_of else date.today().strftime("%d %b %Y")
 
-        label(0.04, 0.93, "ATLAS    /    SECTOR COMPARISON", 11, teal, True)
-        label(
-            0.68,
-            0.93,
-            ("SYNTHETIC DEMO    /    " if report["synthetic"] else "AS OF    /    ")
-            + main["as_of"],
-            10,
-            sub,
-            True,
+    rows = []
+    for name, pm in py.get("metrics", {}).items():
+        agent, label, short = _AGENT_SCENARIO_META.get(
+            name, ("ATLAS", name.replace("_", " ").title(), name[:7])
         )
-        label(
-            0.04,
-            0.83,
-            main["symbol"] + "   /   " + main["industry"][:42],
-            22,
-            ink,
-            True,
-        )
-        label(0.04, 0.755, report["brief"], 12, sub)
-        ax = fig.add_axes(
-            [0.02, 0.125, 0.41, 0.57], projection="3d", facecolor="#f7f9fb"
-        )
-        ax.view_init(elev=23, azim=-56)
-        ax.set_box_aspect((1.1, 1, 0.78), zoom=1.05)
-        ax.set_xlabel(LABELS[primary] + " (×)", labelpad=7)
-        ax.set_ylabel("ROE (%)", labelpad=7)
-        ax.set_zlabel("GNPA (%)" if risk == "gnpa" else "Debt / equity (×)", labelpad=6)
-        ax.tick_params(labelsize=8, colors=sub)
-        for i, r in enumerate(rows):
-            m = r["metrics"]
-            point = (
-                m[primary],
-                100 * m["roe"],
-                m[risk] * (100 if risk == "gnpa" else 1),
+        rm = rs.get("metrics", {}).get(name) if isinstance(rs, dict) else None
+        p_info = parity_map.get(name) or {}
+        p_status = p_info.get("status", "n/a")
+        py_vals = None
+        if p_status != "skipped" and pm:
+            py_vals = {
+                k: round(float(pm[k]), 4)
+                for k in ("p50", "p95", "p99", "mean")
+                if k in pm and pm[k] is not None
+            }
+        rs_vals = None
+        if rm:
+            rs_vals = {
+                k: round(float(rm[k]), 4)
+                for k in ("p50", "p95", "p99", "mean")
+                if k in rm and rm[k] is not None
+            }
+        sp = speedup_map.get(name)
+        rows.append(
+            dict(
+                scenario=name,
+                agent=agent,
+                label=label,
+                short=short,
+                py=py_vals,
+                rs=rs_vals,
+                speedup=round(float(sp), 3) if sp is not None else None,
+                parity=p_status.upper(),
             )
-            ax.text(
-                *point,
-                str(i + 1),
-                color="white",
-                ha="center",
-                va="center",
-                weight="bold",
-                bbox=dict(
-                    boxstyle="circle,pad=.39", fc=teal if i == 0 else ink, ec="white"
-                ),
-            )
-            ax.scatter(*point, s=0)
-        ax.margins(0.15)
-        table = cells(report)
-        for i, line in enumerate(table):
-            line = line[:4]
-            if 0 < i < len(table) - 1:
-                line[0] = f"{i}   " + line[0]
-            for x, value in zip((0.49, 0.722, 0.805, 0.89), line):
-                label(
-                    x,
-                    0.635 - i * 0.061,
-                    value,
-                    10,
-                    teal if i == 1 else ink,
-                    i in (0, 1, len(table) - 1),
-                )
-        label(
-            0.04,
-            0.074,
-            f"{main['period']}   /   {main['basis'].title()}   /   Peer median excludes the subject company.",
-            10,
-            sub,
         )
-        buf = BytesIO()
-        fig.savefig(buf, format=fmt)
-        fig.clear()
-        write_private(path, buf.getvalue())
-        return path
+
+    parity_all = report.get("parity")
+    summary = dict(
+        runs=py.get("runs"),
+        paths=py.get("paths"),
+        scenarios=len(rows),
+        py_shared_ms=round(float(py.get("shared_total_ms", 0.0)), 2),
+        rs_shared_ms=round(float(rs.get("shared_total_ms", 0.0)), 2) if isinstance(rs, dict) else None,
+        shared_speedup=round(float(speedup_map["shared_total"]), 2) if "shared_total" in speedup_map else None,
+        suite_speedup=round(float(speedup_map["suite_total"]), 2) if "suite_total" in speedup_map else None,
+        parity="PASS" if (parity_all and parity_all.get("all_ok")) else ("FAIL" if parity_all else "n/a"),
+    )
+    data = dict(
+        summary=summary,
+        rows=rows,
+        subtitle=(
+            f"Python vs Rust latency & speedup across {summary['runs']} runs × "
+            f"{summary['scenarios']} scenarios ({summary['paths']} MC paths)."
+        ),
+        footnote="Synthetic benchmark harness comparing Python and optional Rust backend.",
+    )
+    return _build_response(
+        "agents",
+        "ATLAS · SENTINEL · ORACLE Benchmark",
+        day,
+        synthetic,
+        data,
+        extra=dict(summary=summary),
+    )
