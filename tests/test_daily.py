@@ -52,6 +52,9 @@ def test_summary_and_risk(sample):
     p = result["portfolio"]
     assert p["invested"] == 370 and p["value"] == 420 and p["pnl"] == 50
     assert p["impact"] == 20 and p["impact_pct"] == 5
+    assert p["trend"] == [400] * 20 + [420]
+    assert len(p["trend"]) == len(result["dates"])
+    assert p["trend"][-1] - p["trend"][-2] == p["impact"]
     assert p["sectors"]["Tech"] == pytest.approx(330 / 420)
     assert p["concentrated"] == ["NSE:ALPHA"]
     assert p["stress"]["market_10"]["loss"] == 42
@@ -87,6 +90,8 @@ def test_incomplete_coverage(sample, offset):
             ((now().date() - timedelta(days=offset)).isoformat(),),
         )
     data = daily.brief(*sample)
+    trend = data["portfolio"]["trend"]
+    assert trend[-1 - offset] is None and trend.count(None) == 1
     if offset == 0:
         assert data["portfolio"]["value"] is None
         assert data["portfolio"]["stress"] == {}
