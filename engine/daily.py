@@ -298,6 +298,14 @@ def brief(
     if missing:
         warnings.append("No matching NSE close for " + ", ".join(missing))
     portfolio = _positions(book, rows, concentration) if book else None
+    if portfolio:
+        # Revalue today's book at each close. Never fill a missing price with zero.
+        portfolio["trend"] = [
+            sum(prices[s][day][0] * pos["quantity"] for s, pos in book.items())
+            if all(day in prices.get(s, {}) for s in book)
+            else None
+            for day in reversed(days)
+        ]
     if portfolio and portfolio["impact"] is None:
         warnings.append("Incomplete marks. Missing portfolio metrics are withheld.")
     return dict(

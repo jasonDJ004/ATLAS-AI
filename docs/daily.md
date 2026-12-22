@@ -67,7 +67,13 @@ For the web view, configure [HTTP access](mcp.md) and run `python -m engine.mcp_
 }
 ```
 
-Open [the local dashboard](http://127.0.0.1:8765/daily), enter your ATLAS key and choose **Refresh brief**. The key is distinct from broker credentials. The public page contains only the interface. The authenticated `POST /daily/data` route accepts the same arguments as the tool. File paths come only from operator settings. HTTP users have no default access to desktop files. Keep keys, private settings and financial records out of Git.
+Open [the local dashboard](http://127.0.0.1:8765/daily), enter your ATLAS key and choose **Open brief**. Uncheck **Include my holdings** to start with a market-only view. Use **Refresh** to reload the latest available data. Under **Settings**, change the watchlist, thresholds or broker for this session and choose **Apply**. **Sign out** clears the page and key without revoking the key on the server. The key is distinct from broker credentials. The public page contains only the interface. The authenticated `POST /daily/data` route accepts the same arguments as the tool. File paths come only from operator settings. HTTP users have no default access to desktop files. Keep keys, private settings and financial records out of Git.
+
+## Quick daily review
+
+1. Check the close dates, portfolio value, last move and unrealized P&L. The chart estimates what your current shares were worth at each stored close. It does not track your actual trading history. Switch between five closes and the full available window of up to 21. Touch the chart, hover or use the arrow keys to inspect a date. Missing marks leave gaps.
+2. Move the **Market drop** slider to check the estimated loss. Expand **Sector weights & risk details** for concentration and individual shocks.
+3. Switch between **Holdings**, **Watchlist**, **Market** and **Events**. Holdings start with the largest absolute contributors. Lists of six or more holdings or tracked symbols include an instant search box. Switching tabs and searching use the loaded data.
 
 ## Reading the numbers
 
