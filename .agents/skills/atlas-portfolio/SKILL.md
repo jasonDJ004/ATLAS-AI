@@ -25,7 +25,8 @@ Research only. Keep all personal holdings, CSVs, and memory local and gitignored
   - `engine.native_stats.position_size(...)`
   - `engine.tax_india.estimate_sale_tax(lots, sell_qty, sell_price, sell_date, prior_ltcg_ytd=..., stcg_rate=..., ltcg_rate=..., ltcg_exemption=..., fees=...)`
 
-## 3. Mandatory Trade & Report Gates
+## 3. Mandatory Judge & Trade Gates
 - Run **WHAT-IF** (including A/B/cash comparison for buys) before any trade proposal.
+- Run **`atlas-judge`** (`engine.judge.assess_decision(...)`) on every proposed BUY/REDUCE/SELL/rebalance before delivery.
 - Never propose selling protected holdings; critical SENTINEL warnings veto buys; missing/stale marks require `WAIT FOR DATA`.
 - For full reports use the 9 numbered sections from `AGENTS.md` and embed `engine.visuals.stress(..., fmt="html")` as a live 2D HTML view (no static images/PDFs).
