@@ -2,12 +2,19 @@
 
 import os
 import subprocess
-from .native_stats import library_path
-from .storage import ROOT, private_dir, write_private
+import sys
+from .storage import ROOT, checked, private_dir, write_private
+
+
+def _library_path():
+    name = {"win32": "atlas_stats.dll", "darwin": "libatlas_stats.dylib"}.get(
+        sys.platform, "libatlas_stats.so"
+    )
+    return checked(ROOT / "native/target/local" / name, ROOT)
 
 
 def build():
-    dest = library_path()
+    dest = _library_path()
     target = ROOT / "native/target"
     subprocess.run(
         [

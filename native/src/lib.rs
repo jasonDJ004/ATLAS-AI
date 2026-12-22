@@ -2,6 +2,10 @@
 mod valuation;
 mod screen;
 mod intelligence;
+mod mc;
+mod peers;
+mod risk;
+mod technical;
 use std::cmp::Ordering;
 
 // Partition once per requested rank, retaining the already partitioned prefix.

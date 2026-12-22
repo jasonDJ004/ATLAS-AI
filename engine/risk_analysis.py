@@ -1,6 +1,7 @@
 """Long-only risk measures. Inputs in rupees and adjusted closes in chronological order."""
 
 from math import isfinite, sqrt
+import os
 import numpy as np
 import pandas as pd
 
@@ -35,7 +36,13 @@ def history(values, prices, include_all=False):
 
 def tail(losses, confidence=0.95):
     """Loss quantile and mean over the worst probability mass, including fractional boundary."""
-    data = np.asarray(losses)
+    data = np.asarray(losses, dtype=np.float64)
+    if os.getenv("ATLAS_RUST") == "1" and data.size >= 64:
+        from .native_stats import tail_metrics
+
+        native = tail_metrics(data, confidence=confidence, backend="auto")
+        if native is not None:
+            return native
     mass = len(data) * (1 - confidence)
     count = int(np.ceil(mass))
     worst = np.partition(data, len(data) - count)[-count:]

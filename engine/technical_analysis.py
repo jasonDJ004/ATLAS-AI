@@ -1,5 +1,6 @@
 """End-of-session indicators on consistent adjusted OHLCV."""
 
+import os
 import numpy as np
 import pandas as pd
 
@@ -72,37 +73,10 @@ def technical(bars, nifty=None):
     close = bars["close"].astype(float)
     if not np.isfinite(close).all() or (close <= 0).any():
         raise ValueError("Invalid close")
-    for n in (20, 50, 200):
-        out[f"sma{n}"] = close.rolling(n).mean().iloc[-1]
-    a, b, c = (out[f"sma{n}"] for n in (20, 50, 200))
-    p = close.iloc[-1]
-    out["trend"] = (
-        None
-        if pd.isna(c)
-        else ("up" if p > a > b > c else "down" if p < a < b < c else "mixed")
-    )
-    out["rsi14"] = rsi_series(close).iloc[-1]
-
-    def ema(s, n):
-        return s.ewm(span=n, min_periods=n, adjust=False).mean()
-
-    macd = ema(close, 12) - ema(close, 26)
-    signal = ema(macd, 9)
-    out.update(
-        macd=macd.iloc[-1], signal=signal.iloc[-1], histogram=(macd - signal).iloc[-1]
-    )
-    spread = 2 * close.rolling(20).std(ddof=0).iloc[-1]
-    out.update(
-        lower=a - spread,
-        upper=a + spread,
-        atr14=None,
-        support=None,
-        resistance=None,
-        volume=None,
-        avg_volume20=None,
-        relative20=None,
-    )
-    if {"high", "low"} <= set(bars):
+    close_arr = close.to_numpy(dtype=np.float64, copy=False)
+    has_hl = {"high", "low"} <= set(bars)
+    hi = lo = None
+    if has_hl:
         hi, lo = bars.high.astype(float), bars.low.astype(float)
         if (
             not np.isfinite([hi, lo]).all()
@@ -111,15 +85,82 @@ def technical(bars, nifty=None):
             or (lo > close).any()
         ):
             raise ValueError("Inconsistent adjusted range")
-        tr = pd.concat(
-            [hi - lo, (hi - close.shift()).abs(), (lo - close.shift()).abs()], axis=1
-        ).max(axis=1)
-        support, resistance = prior_levels(hi, lo)
-        out.update(
-            atr14=_wilder(tr),
-            support=support.iloc[-1],
-            resistance=resistance.iloc[-1],
+    native_out = None
+    if os.getenv("ATLAS_RUST") == "1":
+        from .native_stats import technical_metrics
+
+        native_out = technical_metrics(
+            close_arr,
+            hi.to_numpy(dtype=np.float64, copy=False) if has_hl else None,
+            lo.to_numpy(dtype=np.float64, copy=False) if has_hl else None,
+            backend="auto",
         )
+    if native_out is not None:
+        a, b, c = native_out["sma20"], native_out["sma50"], native_out["sma200"]
+        p = float(close.iloc[-1])
+        out = {
+            "sma20": a,
+            "sma50": b,
+            "sma200": c,
+            "trend": (
+                None
+                if c is None
+                else ("up" if p > a > b > c else "down" if p < a < b < c else "mixed")
+            ),
+            "rsi14": native_out["rsi14"],
+            "macd": native_out["macd"],
+            "signal": native_out["signal"],
+            "histogram": native_out["histogram"],
+            "lower": native_out["lower"],
+            "upper": native_out["upper"],
+            "atr14": native_out["atr14"],
+            "support": native_out["support"],
+            "resistance": native_out["resistance"],
+            "volume": None,
+            "avg_volume20": None,
+            "relative20": None,
+        }
+    else:
+        for n in (20, 50, 200):
+            out[f"sma{n}"] = close.rolling(n).mean().iloc[-1]
+        a, b, c = (out[f"sma{n}"] for n in (20, 50, 200))
+        p = close.iloc[-1]
+        out["trend"] = (
+            None
+            if pd.isna(c)
+            else ("up" if p > a > b > c else "down" if p < a < b < c else "mixed")
+        )
+        out["rsi14"] = rsi_series(close).iloc[-1]
+
+        def ema(s, n):
+            return s.ewm(span=n, min_periods=n, adjust=False).mean()
+
+        macd = ema(close, 12) - ema(close, 26)
+        signal = ema(macd, 9)
+        out.update(
+            macd=macd.iloc[-1], signal=signal.iloc[-1], histogram=(macd - signal).iloc[-1]
+        )
+        spread = 2 * close.rolling(20).std(ddof=0).iloc[-1]
+        out.update(
+            lower=a - spread,
+            upper=a + spread,
+            atr14=None,
+            support=None,
+            resistance=None,
+            volume=None,
+            avg_volume20=None,
+            relative20=None,
+        )
+        if has_hl:
+            tr = pd.concat(
+                [hi - lo, (hi - close.shift()).abs(), (lo - close.shift()).abs()], axis=1
+            ).max(axis=1)
+            support, resistance = prior_levels(hi, lo)
+            out.update(
+                atr14=_wilder(tr),
+                support=support.iloc[-1],
+                resistance=resistance.iloc[-1],
+            )
     if "volume" in bars:
         vol = bars.volume.astype(float)
         if (vol < 0).any() or np.isinf(vol).any():
