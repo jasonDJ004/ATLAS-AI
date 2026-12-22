@@ -65,3 +65,7 @@ For automatic selection or manual stock reviews with sector, ownership, news and
 ## ATLAS MCP
 
 When ATLAS MCP is connected, use list_brokers to discover aliases. Read only the authorized account for the current user. Use account_snapshot, live_quotes and daily_history for requested data. Check completeness, pagination and observation times. Use research_schema and stock_research for the common snapshot. Never collect broker credentials in tool arguments or chat.
+
+## Google Finance
+
+Use google_watchlist for indicative quotes from the configured sheet. Use google_stock_lookup only when the user authorizes a temporary worksheet for on-demand lookups. Supply public exchange-qualified tickers only. Report missing quotes, time, currency and delay. Never represent these cells as broker-verified, treat retrieval time as trade time or forward account details to Sheets.

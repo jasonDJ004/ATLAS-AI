@@ -1,0 +1,4 @@
+Symbol	Price	Currency	Trade time	Delay (min)	Previous close
+NASDAQ:GOOG	=GOOGLEFINANCE(A2,"price")	=GOOGLEFINANCE(A2,"currency")	=GOOGLEFINANCE(A2,"tradetime")	=GOOGLEFINANCE(A2,"datadelay")	=GOOGLEFINANCE(A2,"closeyest")
+NYSE:IBM	=GOOGLEFINANCE(A3,"price")	=GOOGLEFINANCE(A3,"currency")	=GOOGLEFINANCE(A3,"tradetime")	=GOOGLEFINANCE(A3,"datadelay")	=GOOGLEFINANCE(A3,"closeyest")
+NSE:INFY	=GOOGLEFINANCE(A4,"price")	=GOOGLEFINANCE(A4,"currency")	=GOOGLEFINANCE(A4,"tradetime")	=GOOGLEFINANCE(A4,"datadelay")	=GOOGLEFINANCE(A4,"closeyest")

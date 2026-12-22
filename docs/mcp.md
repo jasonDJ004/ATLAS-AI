@@ -1,6 +1,6 @@
 # Connect ATLAS to a trading account
 
-ATLAS is a read-only MCP server and an optional client of broker MCP servers. Anyone with a copy can run their own instance. Each desktop user signs in separately. The HTTP option requires an operator to provision access. This repository does not supply a public hosted service, a shared login or an exchange data licence.
+ATLAS is an MCP server with read-only broker connections. The optional [Google Finance lookup](google-finance.md) can create and remove temporary spreadsheet tabs when explicitly enabled. Anyone with a copy can run their own instance. Each desktop user signs in separately. The HTTP option requires an operator to provision access. This repository does not supply a public hosted service, a shared login or an exchange data licence.
 
 ## Install
 

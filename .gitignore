@@ -34,3 +34,5 @@ private/
 !docs/stress-demo.png
 !docs/sector-demo.png
 !docs/candles-demo.png
+*service-account*.json
+*service_account*.json

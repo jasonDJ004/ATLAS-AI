@@ -23,3 +23,7 @@ Rust runs inside the Python process with the same permissions. Enable accelerati
 ## MCP deployment
 
 Follow [MCP setup](docs/mcp.md). Use separate desktop processes or provision distinct per-user HTTP keys and broker grants. Keep secrets outside this folder. Never expose the loopback listener directly. The hosted operator is trusted with all configured broker credentials. Revoke compromised grants with the broker and rotate ATLAS keys independently.
+
+## Google Sheets
+
+The optional Google Finance tools use only explicitly configured Sheets credentials. Never put a service account key file in this repository. Use a dedicated, least-privileged service account per user. Keep public watchlists free of personal information. On-demand lookups send ticker symbols to Google and write formulas to temporary tabs. Spreadsheet history can retain those symbols after cleanup. See [setup and permissions](docs/google-finance.md).
