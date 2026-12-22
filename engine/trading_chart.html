@@ -210,21 +210,58 @@
   .flow-nums .up { color: var(--bull); }
   .flow-nums .dn { color: var(--bear); }
 
-  /* Integrated S/R chips strip */
-  .sr-strip {
-    display: flex; flex-wrap: wrap; gap: 6px; align-items: center;
-    padding: 8px 16px; background: var(--surface);
+  /* Shaded S/R zone overlay canvas synced to TradingView price coordinates */
+  #sr-overlay {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    pointer-events: none; z-index: 2;
+  }
+
+  /* Clear Real-Time S/R Position Meter + Clickable Ladder */
+  .sr-panel {
+    display: flex; flex-direction: column; gap: 7px;
+    padding: 9px 16px 10px; background: var(--surface);
     border-top: 1px solid var(--border);
   }
-  .sr-title { font-size: 10px; font-weight: 800; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; margin-right: 4px; }
+  .sr-top-row {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+  }
+  .sr-title { font-size: 10px; font-weight: 800; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+  .sr-rr { font-size: 11px; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; }
+  .sr-rr span.up { color: var(--bull); }
+  .sr-rr span.dn { color: var(--bear); }
+  .sr-meter {
+    position: relative; height: 10px; border-radius: 999px;
+    background: linear-gradient(90deg, rgba(0,200,150,0.38) 0%, rgba(99,102,241,0.22) 50%, rgba(240,82,82,0.38) 100%);
+    border: 1px solid var(--border);
+  }
+  .sr-meter-dot {
+    position: absolute; top: 50%; width: 12px; height: 12px;
+    border-radius: 50%; background: var(--text); border: 2px solid var(--surface);
+    box-shadow: 0 0 0 2px var(--accent);
+    transform: translate(-50%, -50%); transition: left 0.2s ease;
+  }
+  .sr-meter-labels {
+    display: flex; justify-content: space-between; font-size: 10.5px; font-weight: 700; font-variant-numeric: tabular-nums;
+  }
+  .sr-meter-labels .sup { color: var(--bull); }
+  .sr-meter-labels .res { color: var(--bear); }
+  .sr-meter-labels .mid { color: var(--muted); font-weight: 600; }
+  .sr-strip {
+    display: flex; flex-wrap: wrap; gap: 6px; align-items: center;
+  }
   .sr-chip {
     display: inline-flex; align-items: center; gap: 5px;
-    font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 6px;
-    font-variant-numeric: tabular-nums;
+    font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 7px;
+    font-variant-numeric: tabular-nums; cursor: pointer;
+    transition: transform 0.1s ease, box-shadow 0.12s ease;
   }
-  .sr-chip.sup { background: var(--bull-soft); color: var(--bull); border: 1px solid rgba(0, 200, 150, 0.28); }
-  .sr-chip.res { background: var(--bear-soft); color: var(--bear); border: 1px solid rgba(240, 82, 82, 0.28); }
-  .sr-dist { opacity: 0.85; font-size: 10px; }
+  .sr-chip:hover { transform: translateY(-1px); }
+  .sr-chip.active { box-shadow: 0 0 0 2px var(--text); }
+  .sr-chip.sup { background: var(--bull-soft); color: var(--bull); border: 1px solid rgba(0, 200, 150, 0.36); }
+  .sr-chip.res { background: var(--bear-soft); color: var(--bear); border: 1px solid rgba(240, 82, 82, 0.36); }
+  .sr-chip.piv { background: var(--accent-soft); color: var(--accent); border: 1px solid rgba(99, 102, 241, 0.36); }
+  .sr-strength { font-size: 9.5px; padding: 0 4px; border-radius: 4px; background: rgba(148,163,184,0.18); color: var(--text); }
+  .sr-dist { opacity: 0.85; font-size: 10px; font-weight: 600; }
 
   .ftr {
     display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px;
@@ -265,7 +302,7 @@
       <button class="tbtn on-sma" id="btn-sma" type="button">SMA20</button>
       <button class="tbtn" id="btn-ema" type="button">EMA50</button>
       <button class="tbtn" id="btn-bb" type="button">BB</button>
-      <button class="tbtn on-sr" id="btn-sr" type="button">S/R</button>
+      <button class="tbtn on-sr" id="btn-sr" type="button" title="Cycle Support/Resistance: Auto-TF → Daily Key → Off">S/R: Auto</button>
       <button class="tbtn on-vol" id="btn-vol" type="button">Vol</button>
       <button class="tbtn" id="btn-rsi" type="button">RSI</button>
       <button class="tbtn" id="btn-macd" type="button">MACD</button>
@@ -283,6 +320,7 @@
 
   <div class="chart-wrap">
     <div id="chart"></div>
+    <canvas id="sr-overlay"></canvas>
     <div class="empty-note" id="empty-note">No verified bars for this timeframe.</div>
   </div>
   <div class="sub-pane" id="rsi-pane">
@@ -319,7 +357,19 @@
     </div>
   </div>
 
-  <div class="sr-strip" id="sr-strip"></div>
+  <div class="sr-panel" id="sr-panel">
+    <div class="sr-top-row">
+      <span class="sr-title" id="sr-mode-title">Support &amp; Resistance · Auto (Timeframe)</span>
+      <span class="sr-rr" id="sr-rr">—</span>
+    </div>
+    <div class="sr-meter"><div class="sr-meter-dot" id="sr-meter-dot" style="left:50%"></div></div>
+    <div class="sr-meter-labels">
+      <span class="sup" id="sr-lbl-sup">S1 —</span>
+      <span class="mid" id="sr-lbl-pos">Position in channel</span>
+      <span class="res" id="sr-lbl-res">R1 —</span>
+    </div>
+    <div class="sr-strip" id="sr-strip"></div>
+  </div>
 
   <div class="ftr">
     <span><strong>Research only</strong> · TradingView Lightweight Charts™ (Apache-2.0) · No image/PDF export · Per-second counts require live broker feed</span>
@@ -344,7 +394,9 @@
   let showSMA = true;
   let showEMA = false;
   let showBB = false;
-  let showSR = true;
+  let srMode = "auto"; // "auto" (timeframe real-time) | "daily" (ATLAS key levels) | "off"
+  let highlightPrice = null;
+  let activeLevels = { supports: [], resistances: [], pivot: null };
   let showVol = true;
   let theme = "dark";
   if (window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches) {
@@ -475,6 +527,7 @@
       b.title = bars.length ? `${bars.length} real bars` : `No verified data for ${tf}`;
       b.onclick = () => {
         activeTf = tf;
+        highlightPrice = null;
         renderTfButtons();
         loadSeries();
       };
@@ -527,22 +580,246 @@
     priceLines = [];
   }
 
+  const srOverlay = document.getElementById("sr-overlay");
+  const srCtx = srOverlay.getContext("2d");
+
+  function computeTimeframeLevels(bars) {
+    if (!bars || bars.length < 3) {
+      return { supports: [], resistances: [], pivot: null };
+    }
+    const last = bars[bars.length - 1];
+    const prev = bars[bars.length - 2];
+    const cur = last.close;
+    const atr = calcATR(bars, 14);
+    const tol = Number.isFinite(atr) && atr > 0 ? atr * 0.45 : cur * 0.008;
+
+    const candidates = [];
+    // 1. Classic Floor Pivot from previous completed bar
+    const P = (prev.high + prev.low + prev.close) / 3;
+    const R1 = 2 * P - prev.low;
+    const S1 = 2 * P - prev.high;
+    candidates.push({ price: S1, label: "S1 Pivot", kind: "sup", weight: 2 });
+    candidates.push({ price: R1, label: "R1 Pivot", kind: "res", weight: 2 });
+
+    // 2. Prior 20-bar High / Low (strictly excluding latest bar — ATLAS rule)
+    const prior = bars.slice(Math.max(0, bars.length - 21), bars.length - 1);
+    if (prior.length >= 2) {
+      const lo20 = Math.min(...prior.map((b) => b.low));
+      const hi20 = Math.max(...prior.map((b) => b.high));
+      candidates.push({ price: lo20, label: prior.length === 20 ? "20-bar Low" : "Prior Low", kind: "sup", weight: 3 });
+      candidates.push({ price: hi20, label: prior.length === 20 ? "20-bar High" : "Prior High", kind: "res", weight: 3 });
+    }
+
+    // 3. Fractal swing highs & lows (2-bar neighborhood) + touch count
+    for (let i = 2; i < bars.length - 2; i++) {
+      const b = bars[i];
+      const isSwingHi = b.high >= bars[i - 1].high && b.high >= bars[i - 2].high && b.high >= bars[i + 1].high && b.high >= bars[i + 2].high;
+      const isSwingLo = b.low <= bars[i - 1].low && b.low <= bars[i - 2].low && b.low <= bars[i + 1].low && b.low <= bars[i + 2].low;
+      if (isSwingHi) candidates.push({ price: b.high, label: "Swing High", kind: "res", weight: 1 });
+      if (isSwingLo) candidates.push({ price: b.low, label: "Swing Low", kind: "sup", weight: 1 });
+    }
+
+    // Cluster nearby levels within tolerance so zones are clean and non-overlapping
+    function clusterLevels(list, isSup) {
+      const sorted = list
+        .filter((x) => Number.isFinite(x.price) && x.price > 0 && (isSup ? x.price <= cur * 1.002 : x.price >= cur * 0.998))
+        .sort((a, b) => a.price - b.price);
+      const groups = [];
+      sorted.forEach((item) => {
+        const match = groups.find((g) => Math.abs(g.center - item.price) <= tol);
+        if (match) {
+          match.items.push(item);
+          match.touches += 1;
+          match.weight += item.weight;
+          match.min = Math.min(match.min, item.price);
+          match.max = Math.max(match.max, item.price);
+          const wSum = match.items.reduce((s, x) => s + x.weight, 0);
+          match.center = match.items.reduce((s, x) => s + x.price * x.weight, 0) / wSum;
+          if (item.weight >= 3) match.label = item.label;
+        } else {
+          groups.push({
+            center: item.price, min: item.price, max: item.price,
+            label: item.label, touches: 1, weight: item.weight, items: [item],
+          });
+        }
+      });
+      groups.sort((a, b) => isSup ? b.center - a.center : a.center - b.center);
+      return groups.slice(0, 3).map((g, idx) => ({
+        price: g.center,
+        low: Math.min(g.min, g.center - tol * 0.3),
+        high: Math.max(g.max, g.center + tol * 0.3),
+        label: `${isSup ? "S" : "R"}${idx + 1} · ${g.label}`,
+        touches: g.touches,
+        strength: g.weight >= 4 || g.touches >= 3 ? "Strong" : g.weight >= 2 || g.touches >= 2 ? "Key" : "Minor",
+      }));
+    }
+
+    return {
+      supports: clusterLevels(candidates.filter((c) => c.price <= cur * 1.002), true),
+      resistances: clusterLevels(candidates.filter((c) => c.price >= cur * 0.998), false),
+      pivot: Number.isFinite(P) ? { price: P, label: "Pivot", low: P, high: P } : null,
+    };
+  }
+
+  function paintSROverlay() {
+    const r = container.getBoundingClientRect();
+    const dpr = Math.max(1, window.devicePixelRatio || 1);
+    const W = Math.max(1, Math.round(r.width));
+    const H = Math.max(1, Math.round(r.height));
+    if (srOverlay.width !== Math.round(W * dpr) || srOverlay.height !== Math.round(H * dpr)) {
+      srOverlay.width = Math.round(W * dpr);
+      srOverlay.height = Math.round(H * dpr);
+    }
+    srCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    srCtx.clearRect(0, 0, W, H);
+    if (srMode === "off" || !priceSeries) return;
+
+    const plotRight = Math.max(60, W - 78);
+    function paintBand(lvl, isSup, isPiv) {
+      const yMid = priceSeries.priceToCoordinate(lvl.price);
+      if (yMid === null || !Number.isFinite(yMid) || yMid < -30 || yMid > H + 30) return;
+      const focused = highlightPrice !== null && Math.abs(highlightPrice - lvl.price) < 1e-4;
+      if (!isPiv) {
+        const yTop = priceSeries.priceToCoordinate(lvl.high ?? lvl.price);
+        const yBot = priceSeries.priceToCoordinate(lvl.low ?? lvl.price);
+        const top = Number.isFinite(yTop) && Number.isFinite(yBot) ? Math.min(yTop, yBot) : yMid - 4;
+        const bandH = Number.isFinite(yTop) && Number.isFinite(yBot) ? Math.max(6, Math.abs(yBot - yTop)) : 8;
+        const alpha = focused ? 0.28 : (lvl.strength === "Strong" ? 0.16 : 0.10);
+        srCtx.fillStyle = isSup
+          ? `rgba(0, 200, 150, ${alpha})`
+          : `rgba(240, 82, 82, ${alpha})`;
+        srCtx.fillRect(0, top, plotRight, bandH);
+      }
+      // Subtle inline left-edge label for instant visual readability
+      const tag = lvl.touches > 1 ? `${lvl.label} (${lvl.touches}×)` : lvl.label;
+      srCtx.font = focused ? "800 10.5px Inter,system-ui,sans-serif" : "700 9.5px Inter,system-ui,sans-serif";
+      const tw = srCtx.measureText(tag).width + 10;
+      const by = Math.max(10, Math.min(H - 18, yMid - 8));
+      srCtx.fillStyle = isPiv ? "rgba(99,102,241,0.88)" : isSup ? "rgba(0,168,126,0.90)" : "rgba(224,62,62,0.90)";
+      srCtx.fillRect(6, by, tw, 15);
+      srCtx.fillStyle = "#ffffff";
+      srCtx.textBaseline = "middle";
+      srCtx.fillText(tag, 11, by + 7.5);
+    }
+
+    activeLevels.supports.forEach((s) => paintBand(s, true, false));
+    activeLevels.resistances.forEach((res) => paintBand(res, false, false));
+    if (activeLevels.pivot) paintBand(activeLevels.pivot, false, true);
+  }
+
+  function renderSRPanel(bars) {
+    const strip = document.getElementById("sr-strip");
+    const titleEl = document.getElementById("sr-mode-title");
+    const rrEl = document.getElementById("sr-rr");
+    const supLbl = document.getElementById("sr-lbl-sup");
+    const resLbl = document.getElementById("sr-lbl-res");
+    const posLbl = document.getElementById("sr-lbl-pos");
+    const dot = document.getElementById("sr-meter-dot");
+
+    titleEl.textContent = srMode === "auto"
+      ? `Support & Resistance · Auto (${activeTf} real bars)`
+      : srMode === "daily"
+        ? "Support & Resistance · ATLAS Daily Key Levels"
+        : "Support & Resistance · Hidden";
+    strip.innerHTML = "";
+
+    if (srMode === "off") {
+      rrEl.textContent = "Hidden";
+      supLbl.textContent = "S1 —";
+      resLbl.textContent = "R1 —";
+      posLbl.textContent = "Click S/R button to display";
+      return;
+    }
+
+    const cur = bars.length ? bars[bars.length - 1].close : (payload.current_price ?? NaN);
+    const s1 = activeLevels.supports[0];
+    const r1 = activeLevels.resistances[0];
+
+    if (s1 && r1 && Number.isFinite(cur) && r1.price > s1.price) {
+      const pos = Math.max(0, Math.min(100, ((cur - s1.price) / (r1.price - s1.price)) * 100));
+      const risk = Math.max(1e-6, cur - s1.price);
+      const reward = Math.max(0, r1.price - cur);
+      const rr = reward / risk;
+      dot.style.left = pos.toFixed(1) + "%";
+      supLbl.textContent = `${s1.label.split(" ")[0]} ${fmtINR(s1.price)} (${fmtPct(((s1.price - cur) / cur) * 100)})`;
+      resLbl.textContent = `${r1.label.split(" ")[0]} ${fmtINR(r1.price)} (${fmtPct(((r1.price - cur) / cur) * 100)})`;
+      posLbl.textContent = `${pos.toFixed(0)}% of S1→R1 channel`;
+      rrEl.innerHTML = `Reward/Risk to R1 vs S1: <span class="${rr >= 1.5 ? "up" : "dn"}">${rr.toFixed(2)}×</span>`;
+    } else {
+      dot.style.left = "50%";
+      supLbl.textContent = s1 ? `${s1.label}: ${fmtINR(s1.price)}` : "S1 —";
+      resLbl.textContent = r1 ? `${r1.label}: ${fmtINR(r1.price)}` : "R1 —";
+      posLbl.textContent = "Price near boundary";
+      rrEl.textContent = "—";
+    }
+
+    function addChip(lvl, cls) {
+      const dist = Number.isFinite(cur) && cur > 0 ? ((lvl.price - cur) / cur) * 100 : NaN;
+      const chip = document.createElement("span");
+      chip.className = `sr-chip ${cls}` + (highlightPrice !== null && Math.abs(highlightPrice - lvl.price) < 1e-4 ? " active" : "");
+      const badge = lvl.strength ? `<span class="sr-strength">${lvl.strength}${lvl.touches > 1 ? " " + lvl.touches + "×" : ""}</span>` : "";
+      chip.innerHTML = `<span>${lvl.label}</span><b>${fmtINR(lvl.price)}</b>${badge}<span class="sr-dist">${fmtPct(dist)}</span>`;
+      chip.title = "Click to highlight this level on chart";
+      chip.onclick = () => {
+        highlightPrice = highlightPrice !== null && Math.abs(highlightPrice - lvl.price) < 1e-4 ? null : lvl.price;
+        drawSRLines();
+      };
+      strip.appendChild(chip);
+    }
+
+    [...activeLevels.resistances].reverse().forEach((r) => addChip(r, "res"));
+    if (activeLevels.pivot) addChip(activeLevels.pivot, "piv");
+    activeLevels.supports.forEach((s) => addChip(s, "sup"));
+  }
+
   function drawSRLines() {
     if (priceSeries) priceLines.forEach((pl) => { try { priceSeries.removePriceLine(pl); } catch (_) {} });
     priceLines = [];
-    if (!showSR || !priceSeries) return;
-    supports.forEach((s) => {
-      priceLines.push(priceSeries.createPriceLine({
-        price: Number(s.price), color: css("--bull"), lineWidth: 1,
-        lineStyle: LightweightCharts.LineStyle.Dashed, axisLabelVisible: true, title: s.label || "S",
-      }));
-    });
-    resistances.forEach((r) => {
-      priceLines.push(priceSeries.createPriceLine({
-        price: Number(r.price), color: css("--bear"), lineWidth: 1,
-        lineStyle: LightweightCharts.LineStyle.Dashed, axisLabelVisible: true, title: r.label || "R",
-      }));
-    });
+
+    if (srMode === "auto") {
+      activeLevels = computeTimeframeLevels(currentBars);
+    } else if (srMode === "daily") {
+      activeLevels = {
+        supports: supports.map((s) => ({ ...s, low: s.price, high: s.price, touches: 1, strength: "Daily" })),
+        resistances: resistances.map((r) => ({ ...r, low: r.price, high: r.price, touches: 1, strength: "Daily" })),
+        pivot: null,
+      };
+    } else {
+      activeLevels = { supports: [], resistances: [], pivot: null };
+    }
+
+    if (srMode !== "off" && priceSeries) {
+      activeLevels.supports.forEach((s) => {
+        const focused = highlightPrice !== null && Math.abs(highlightPrice - s.price) < 1e-4;
+        priceLines.push(priceSeries.createPriceLine({
+          price: Number(s.price), color: css("--bull"),
+          lineWidth: focused ? 3 : (s.strength === "Strong" ? 2 : 1),
+          lineStyle: focused || s.strength === "Strong" ? LightweightCharts.LineStyle.Solid : LightweightCharts.LineStyle.Dashed,
+          axisLabelVisible: true, title: s.label.split(" ")[0] || "S",
+        }));
+      });
+      activeLevels.resistances.forEach((r) => {
+        const focused = highlightPrice !== null && Math.abs(highlightPrice - r.price) < 1e-4;
+        priceLines.push(priceSeries.createPriceLine({
+          price: Number(r.price), color: css("--bear"),
+          lineWidth: focused ? 3 : (r.strength === "Strong" ? 2 : 1),
+          lineStyle: focused || r.strength === "Strong" ? LightweightCharts.LineStyle.Solid : LightweightCharts.LineStyle.Dashed,
+          axisLabelVisible: true, title: r.label.split(" ")[0] || "R",
+        }));
+      });
+      if (activeLevels.pivot) {
+        const focused = highlightPrice !== null && Math.abs(highlightPrice - activeLevels.pivot.price) < 1e-4;
+        priceLines.push(priceSeries.createPriceLine({
+          price: Number(activeLevels.pivot.price), color: css("--accent"),
+          lineWidth: focused ? 2 : 1,
+          lineStyle: LightweightCharts.LineStyle.Dotted,
+          axisLabelVisible: true, title: "P",
+        }));
+      }
+    }
+
+    renderSRPanel(currentBars);
+    requestAnimationFrame(paintSROverlay);
   }
 
   function renderPulse(bars) {
@@ -607,24 +884,6 @@
     pill.textContent = `${up ? "▲" : "▼"} ${chg >= 0 ? "+" : ""}${chg.toFixed(2)} (${fmtPct(pct)}) · ${activeTf}`;
     pill.className = "delta-pill " + (up ? "up" : "dn");
     updateOhlcBar(last, last.volume);
-
-    const cur = payload.current_price ?? last.close;
-    const strip = document.getElementById("sr-strip");
-    strip.innerHTML = `<span class="sr-title">Key Levels</span>`;
-    supports.forEach((s) => {
-      const dist = cur > 0 ? ((s.price - cur) / cur) * 100 : 0;
-      const chip = document.createElement("span");
-      chip.className = "sr-chip sup";
-      chip.innerHTML = `<span>${s.label}</span><b>${fmtINR(s.price)}</b><span class="sr-dist">${fmtPct(dist)}</span>`;
-      strip.appendChild(chip);
-    });
-    resistances.forEach((r) => {
-      const dist = cur > 0 ? ((r.price - cur) / cur) * 100 : 0;
-      const chip = document.createElement("span");
-      chip.className = "sr-chip res";
-      chip.innerHTML = `<span>${r.label}</span><b>${fmtINR(r.price)}</b><span class="sr-dist">${fmtPct(dist)}</span>`;
-      strip.appendChild(chip);
-    });
   }
 
   function updateOhlcBar(bar, vol) {
@@ -743,6 +1002,7 @@
     renderHeader(currentBars);
     renderPulse(currentBars);
     chart.timeScale().fitContent();
+    requestAnimationFrame(() => requestAnimationFrame(paintSROverlay));
     if (window.__atlasPanesReady) renderSubPanes();
   }
 
@@ -768,7 +1028,13 @@
   document.getElementById("btn-sma").onclick = (e) => { showSMA = !showSMA; e.currentTarget.classList.toggle("on-sma", showSMA); loadSeries(); };
   document.getElementById("btn-ema").onclick = (e) => { showEMA = !showEMA; e.currentTarget.classList.toggle("on-ema", showEMA); loadSeries(); };
   document.getElementById("btn-bb").onclick = (e) => { showBB = !showBB; e.currentTarget.classList.toggle("on-bb", showBB); loadSeries(); };
-  document.getElementById("btn-sr").onclick = (e) => { showSR = !showSR; e.currentTarget.classList.toggle("on-sr", showSR); drawSRLines(); };
+  document.getElementById("btn-sr").onclick = (e) => {
+    srMode = srMode === "auto" ? "daily" : srMode === "daily" ? "off" : "auto";
+    highlightPrice = null;
+    e.currentTarget.textContent = srMode === "auto" ? "S/R: Auto" : srMode === "daily" ? "S/R: Daily" : "S/R: Off";
+    e.currentTarget.classList.toggle("on-sr", srMode !== "off");
+    drawSRLines();
+  };
   document.getElementById("btn-vol").onclick = (e) => { showVol = !showVol; e.currentTarget.classList.toggle("on-vol", showVol); loadSeries(); };
   let showRSI = false;
   let showMACD = false;
@@ -886,6 +1152,7 @@
   }
 
   chart.timeScale().subscribeVisibleLogicalRangeChange((r) => {
+    requestAnimationFrame(paintSROverlay);
     if (syncingRange || !r) return;
     syncingRange = true;
     if (rsiChart && showRSI) rsiChart.timeScale().setVisibleLogicalRange(r);
@@ -933,17 +1200,20 @@
       to = Math.min(currentBars.length + 4, from + span);
     }
     ts.setVisibleLogicalRange({ from, to });
+    requestAnimationFrame(paintSROverlay);
   }
 
   document.getElementById("btn-zin").onclick = () => zoomBy(0.7);
   document.getElementById("btn-zout").onclick = () => zoomBy(1.4);
-  document.getElementById("btn-fit").onclick = () => chart.timeScale().fitContent();
-  container.addEventListener("dblclick", () => chart.timeScale().fitContent());
+  document.getElementById("btn-fit").onclick = () => { chart.timeScale().fitContent(); requestAnimationFrame(paintSROverlay); };
+  container.addEventListener("dblclick", () => { chart.timeScale().fitContent(); requestAnimationFrame(paintSROverlay); });
+  container.addEventListener("wheel", () => requestAnimationFrame(paintSROverlay), { passive: true });
+  container.addEventListener("pointermove", (e) => { if (e.buttons) requestAnimationFrame(paintSROverlay); }, { passive: true });
   window.addEventListener("keydown", (e) => {
     if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) return;
     if (e.key === "+" || e.key === "=") zoomBy(0.7);
     else if (e.key === "-" || e.key === "_") zoomBy(1.4);
-    else if (e.key === "0") chart.timeScale().fitContent();
+    else if (e.key === "0") { chart.timeScale().fitContent(); requestAnimationFrame(paintSROverlay); }
   });
 
   document.getElementById("btn-theme").onclick = (e) => {
@@ -966,6 +1236,7 @@
       const mr = document.getElementById("macd-chart").getBoundingClientRect();
       if (mr.width > 0 && mr.height > 0) macdChart.applyOptions({ width: mr.width, height: mr.height });
     }
+    requestAnimationFrame(paintSROverlay);
   }
   window.addEventListener("resize", resize);
   if (typeof ResizeObserver !== "undefined") new ResizeObserver(resize).observe(container);
