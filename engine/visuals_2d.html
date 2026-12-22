@@ -396,17 +396,17 @@
   }
 
   function drawValuation(W, H, c) {
-    const xs = d.x || d.eps_changes || [];
-    const ys = d.y || d.multiples || [];
-    const z = d.z || [];
+    const xs = d.xs || d.x || d.eps_changes || [];
+    const ys = d.ys || d.y || d.multiples || [];
+    const z = d.z_grid || d.z || [];
     const ref = Number(d.reference || 0);
     const eps = Number(d.eps || 0);
 
     setKpis([
       { label: "Current Price", value: fmtINR(ref), sub: d.symbol || "" },
-      { label: "EPS Input", value: fmtINR(eps), sub: d.x_label || "EPS %" },
-      { label: "Low Case", value: z.length && z[0].length ? fmtINR(z[0][0]) : "—", sub: ys.length ? ys[0] + "× P/E" : "" },
-      { label: "High Case", value: z.length && z[z.length - 1].length ? fmtINR(z[z.length - 1][z[z.length - 1].length - 1]) : "—", sub: ys.length ? ys[ys.length - 1] + "× P/E" : "" },
+      { label: "EPS Input", value: fmtINR(eps), sub: d.subtitle ? d.subtitle.slice(0, 32) : "EPS × P/E" },
+      { label: "Low Case", value: z.length && z[0].length ? fmtINR(z[0][0]) : "—", sub: ys.length ? Number(ys[0]).toFixed(1) + "× P/E" : "" },
+      { label: "High Case", value: z.length && z[z.length - 1].length ? fmtINR(z[z.length - 1][z[z.length - 1].length - 1]) : "—", sub: ys.length ? Number(ys[ys.length - 1]).toFixed(1) + "× P/E" : "" },
     ]);
     setControls(["Implied Price (₹)", "% vs Current"]);
     setLegend([
@@ -415,7 +415,7 @@
     ]);
 
     if (!xs.length || !ys.length || !z.length) return;
-    const pad = { l: 64, r: 20, t: 22, b: 40 };
+    const pad = { l: 64, r: 20, t: 22, b: 44 };
     const pw = W - pad.l - pad.r;
     const ph = H - pad.t - pad.b;
     const cols = xs.length, rows = ys.length;
@@ -429,84 +429,8 @@
         const x0 = pad.l + col * cw;
         const y0 = pad.t + rr * ch;
         ctx.fillStyle = colorDelta(pct);
-        ctx.fillRect(x0 + 1, y0 + 1, cw - 2, ch - 2);
-        ctx.strokeStyle = c.border;
-        ctx.strokeRect(x0 + 1, y0 + 1, cw - 2, ch - 2);
-
-        if (cw >= 52 && ch >= 26) {
-          ctx.fillStyle = c.ink;
-          ctx.font = "600 11px system-ui,sans-serif";
-          ctx.textAlign = "center";
-          ctx.textBaseline = "middle";
-          ctx.fillText(metricMode === 0 ? fmtINR(val) : fmtPct(pct), x0 + cw / 2, y0 + ch / 2);
-        }
-        hitBoxes.push({
-          x: x0, y: y0, w: cw, h: ch,
-          text: `${d.symbol || ""}\nEPS change: ${xs[col]}%\nMultiple: ${ys[r]}× P/E\nImplied: ${fmtINR(val)} (${fmtPct(pct)})`,
-        });
-      }
-      ctx.fillStyle = c.muted;
-      ctx.font = "11px system-ui,sans-serif";
-      ctx.textAlign = "right";
-      ctx.textBaseline = "middle";
-      ctx.fillText(ys[r] + "×", pad.l - 8, pad.t + (rows - 1 - r + 0.5) * ch);
-    }
-
-    ctx.textAlign = "center";
-    ctx.textBaseline = "top";
-    for (let col = 0; col < cols; col++) {
-      ctx.fillStyle = c.muted;
-      ctx.fillText((xs[col] >= 0 ? "+" : "") + xs[col] + "%", pad.l + (col + 0.5) * cw, pad.t + ph + 8);
-    }
-    ctx.fillStyle = c.ink;
-    ctx.font = "600 11px system-ui,sans-serif";
-    ctx.fillText(d.x_label || "EPS Change (%)", pad.l + pw / 2, H - 14);
-    ctx.save();
-    ctx.translate(16, pad.t + ph / 2);
-    ctx.rotate(-Math.PI / 2);
-    ctx.fillText(d.y_label || "P/E Multiple", 0, 0);
-    ctx.restore();
-  }
-
-  function drawStress(W, H, c) {
-    const xs = d.x || [];
-    const ys = d.y || [];
-    const z = d.z || [];
-    const ref = Number(d.reference || 0);
-    const worst = z.length && z[0].length ? Math.min(...z.flat()) : ref;
-    const worstPct = ref > 0 ? ((worst - ref) / ref) * 100 : 0;
-
-    setKpis([
-      { label: "Invested Baseline", value: fmtINR(ref), sub: "Cash held flat" },
-      { label: "Worst Grid Value", value: fmtINR(worst), sub: fmtPct(worstPct) },
-      { label: "Max Loss", value: fmtINR(worst - ref), sub: "Shock × exposure" },
-      { label: "Grid Points", value: String(xs.length * ys.length), sub: "2D crash heatmap" },
-    ]);
-    setControls(["Portfolio Value (₹)", "Drawdown %"]);
-    setLegend([
-      { label: "Severe loss", color: "rgba(185,28,28,0.6)" },
-      { label: "Near baseline", color: "rgba(185,28,28,0.16)" },
-    ]);
-
-    if (!xs.length || !ys.length || !z.length) return;
-    const pad = { l: 72, r: 20, t: 22, b: 40 };
-    const pw = W - pad.l - pad.r;
-    const ph = H - pad.t - pad.b;
-    const cols = xs.length, rows = ys.length;
-    const cw = pw / cols, ch = ph / rows;
-
-    for (let r = 0; r < rows; r++) {
-      const rr = rows - 1 - r;
-      for (let col = 0; col < cols; col++) {
-        const val = Number((z[r] && z[r][col]) || 0);
-        const pct = ref > 0 ? ((val - ref) / ref) * 100 : 0;
-        const x0 = pad.l + col * cw;
-        const y0 = pad.t + rr * ch;
-        ctx.fillStyle = colorDelta(pct * 1.4);
-        ctx.fillRect(x0 + 1, y0 + 1, cw - 2, ch - 2);
-        ctx.strokeStyle = c.border;
-        ctx.strokeRect(x0 + 1, y0 + 1, cw - 2, ch - 2);
-        if (cw >= 56 && ch >= 26) {
+        ctx.fillRect(x0 + 0.5, y0 + 0.5, Math.max(1, cw - 1), Math.max(1, ch - 1));
+        if (cw >= 52 && ch >= 24) {
           ctx.fillStyle = c.ink;
           ctx.font = "600 10px system-ui,sans-serif";
           ctx.textAlign = "center";
@@ -515,64 +439,157 @@
         }
         hitBoxes.push({
           x: x0, y: y0, w: cw, h: ch,
-          text: `Shock: ${xs[col]}%\nExposure: ${ys[r]}%\nValue: ${fmtINR(val)}\nDelta: ${fmtINR(val - ref)} (${fmtPct(pct)})`,
+          text: `${d.symbol || ""}\nEPS change: ${Number(xs[col]).toFixed(1)}%\nMultiple: ${Number(ys[r]).toFixed(2)}× P/E\nImplied: ${fmtINR(val)} (${fmtPct(pct)})`,
         });
       }
-      ctx.fillStyle = c.muted;
-      ctx.font = "11px system-ui,sans-serif";
-      ctx.textAlign = "right";
-      ctx.textBaseline = "middle";
-      ctx.fillText(ys[r] + "%", pad.l - 8, pad.t + (rows - 1 - r + 0.5) * ch);
+      if (rows <= 16 || r % 2 === 0 || r === rows - 1) {
+        ctx.fillStyle = c.muted;
+        ctx.font = "10px system-ui,sans-serif";
+        ctx.textAlign = "right";
+        ctx.textBaseline = "middle";
+        ctx.fillText(Number(ys[r]).toFixed(1) + "×", pad.l - 8, pad.t + (rows - 1 - r + 0.5) * ch);
+      }
     }
+
     ctx.textAlign = "center";
     ctx.textBaseline = "top";
-    for (let col = 0; col < cols; col++) {
+    const xStep = cols > 10 ? Math.ceil(cols / 8) : 1;
+    for (let col = 0; col < cols; col += xStep) {
+      const xv = Number(xs[col]);
       ctx.fillStyle = c.muted;
-      ctx.fillText(xs[col] + "%", pad.l + (col + 0.5) * cw, pad.t + ph + 8);
+      ctx.font = "10px system-ui,sans-serif";
+      ctx.fillText((xv >= 0 ? "+" : "") + xv.toFixed(0) + "%", pad.l + (col + 0.5) * cw, pad.t + ph + 8);
     }
     ctx.fillStyle = c.ink;
     ctx.font = "600 11px system-ui,sans-serif";
-    ctx.fillText(d.x_label || "Market Shock (%)", pad.l + pw / 2, H - 14);
+    ctx.fillText("EPS Change (%)", pad.l + pw / 2, H - 15);
     ctx.save();
-    ctx.translate(16, pad.t + ph / 2);
+    ctx.translate(15, pad.t + ph / 2);
     ctx.rotate(-Math.PI / 2);
-    ctx.fillText(d.y_label || "Exposure (%)", 0, 0);
+    ctx.textAlign = "center";
+    ctx.fillText("P/E Multiple", 0, 0);
+    ctx.restore();
+  }
+
+  function drawStress(W, H, c) {
+    const xs = d.xs || d.x || [];
+    const ys = d.ys || d.y || [];
+    const zRem = d.z_remaining || d.z || [];
+    const zLoss = d.z_loss || [];
+    const ref = Number(d.reference || 0);
+    const worst = zRem.length && zRem[0].length ? Math.min(...zRem.flat()) : ref;
+    const worstPct = ref > 0 ? ((worst - ref) / ref) * 100 : 0;
+
+    setKpis([
+      { label: "Invested Baseline", value: fmtINR(ref), sub: "Cash held flat" },
+      { label: "Worst Grid Value", value: fmtINR(worst), sub: fmtPct(worstPct) },
+      { label: "Max Loss", value: fmtINR(worst - ref), sub: "Shock × exposure" },
+      { label: "Grid Points", value: String(xs.length * ys.length), sub: "2D crash heatmap" },
+    ]);
+    setControls(["Remaining Value (₹)", "Loss (₹)", "Drawdown %"]);
+    setLegend([
+      { label: "Severe loss", color: "rgba(185,28,28,0.6)" },
+      { label: "Minimal loss", color: "rgba(185,28,28,0.16)" },
+    ]);
+
+    if (!xs.length || !ys.length || !zRem.length) return;
+    const pad = { l: 64, r: 20, t: 22, b: 44 };
+    const pw = W - pad.l - pad.r;
+    const ph = H - pad.t - pad.b;
+    const cols = xs.length, rows = ys.length;
+    const cw = pw / cols, ch = ph / rows;
+
+    for (let r = 0; r < rows; r++) {
+      const rr = rows - 1 - r;
+      for (let col = 0; col < cols; col++) {
+        const val = Number((zRem[r] && zRem[r][col]) ?? 0);
+        const loss = zLoss.length && zLoss[r] ? Number(zLoss[r][col] || 0) : Math.max(0, ref - val);
+        const pct = ref > 0 ? ((val - ref) / ref) * 100 : 0;
+        const x0 = pad.l + col * cw;
+        const y0 = pad.t + rr * ch;
+        ctx.fillStyle = colorDelta(pct * 1.4);
+        ctx.fillRect(x0 + 0.5, y0 + 0.5, Math.max(1, cw - 1), Math.max(1, ch - 1));
+        if (cw >= 56 && ch >= 24) {
+          ctx.fillStyle = c.ink;
+          ctx.font = "600 10px system-ui,sans-serif";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          const txt = metricMode === 0 ? fmtINR(val) : metricMode === 1 ? fmtINR(-loss) : fmtPct(pct);
+          ctx.fillText(txt, x0 + cw / 2, y0 + ch / 2);
+        }
+        hitBoxes.push({
+          x: x0, y: y0, w: cw, h: ch,
+          text: `Exposure: ${Number(xs[col]).toFixed(0)}%\nShock: -${Number(ys[r]).toFixed(0)}%\nRemaining: ${fmtINR(val)}\nLoss: ${fmtINR(-loss)} (${fmtPct(pct)})`,
+        });
+      }
+      if (rows <= 16 || r % 2 === 0 || r === rows - 1) {
+        ctx.fillStyle = c.muted;
+        ctx.font = "10px system-ui,sans-serif";
+        ctx.textAlign = "right";
+        ctx.textBaseline = "middle";
+        ctx.fillText("-" + Number(ys[r]).toFixed(0) + "%", pad.l - 8, pad.t + (rows - 1 - r + 0.5) * ch);
+      }
+    }
+    ctx.textAlign = "center";
+    ctx.textBaseline = "top";
+    const xStep = cols > 10 ? Math.ceil(cols / 8) : 1;
+    for (let col = 0; col < cols; col += xStep) {
+      ctx.fillStyle = c.muted;
+      ctx.font = "10px system-ui,sans-serif";
+      ctx.fillText(Number(xs[col]).toFixed(0) + "%", pad.l + (col + 0.5) * cw, pad.t + ph + 8);
+    }
+    ctx.fillStyle = c.ink;
+    ctx.font = "600 11px system-ui,sans-serif";
+    ctx.fillText("Portfolio Exposure (%)", pad.l + pw / 2, H - 15);
+    ctx.save();
+    ctx.translate(15, pad.t + ph / 2);
+    ctx.rotate(-Math.PI / 2);
+    ctx.textAlign = "center";
+    ctx.fillText("Market Shock (%)", 0, 0);
     ctx.restore();
   }
 
   function drawPeers(W, H, c) {
-    const items = d.items || d.rows || [];
-    const metric = d.metric || "Metric";
-    const median = Number.isFinite(d.median) ? Number(d.median) : null;
-    const target = items.find((r) => r.role === "target" || r.is_target);
+    const items = d.points || d.items || d.rows || [];
+    const metric = d.primary_label || d.metric || "P/E";
+    const medianRaw = d.median_primary ?? d.median;
+    const median = Number.isFinite(Number(medianRaw)) ? Number(medianRaw) : null;
+    const targetSym = d.symbol || "";
+    const target = items.find((r) => r.symbol === targetSym || r.role === "target" || r.is_target);
+    const tVal = target ? Number(target.primary ?? target.value ?? target.pe) : NaN;
 
     setKpis([
-      { label: "Target", value: target ? (target.symbol || target.name) : "—", sub: target && Number.isFinite(target.value) ? `${metric}: ${target.value}` : "" },
+      { label: "Target", value: target ? (target.symbol || target.issuer || target.name) : "—", sub: Number.isFinite(tVal) ? `${metric}: ${tVal.toFixed(2)}` : "" },
       { label: "Direct-Peer Median", value: median !== null ? median.toFixed(2) : "—", sub: metric },
+      { label: "Median Gap", value: Number.isFinite(Number(d.premium)) ? fmtPct(Number(d.premium) * 100) : "—", sub: "Target vs peers" },
       { label: "Compared Count", value: String(items.length), sub: "Target + peers" },
     ]);
-    setControls([]);
+    setControls([metric, "ROE (%)", d.risk_label || "Leverage"]);
     setLegend([
       { label: "Target", color: c.accent },
       { label: "Direct Peer", color: c.accent2 },
-      ...(median !== null ? [{ label: `Median (${median.toFixed(2)})`, color: c.down }] : []),
+      ...(metricMode === 0 && median !== null ? [{ label: `Peer Median (${median.toFixed(2)})`, color: c.down }] : []),
     ]);
 
     if (!items.length) return;
-    const vals = items.map((r) => Number(r.value ?? r.pe ?? 0));
-    const maxV = Math.max(1e-6, ...vals, median || 0) * 1.18;
+    const keyFn = (it) =>
+      metricMode === 0 ? Number(it.primary ?? it.value ?? it.pe ?? 0)
+      : metricMode === 1 ? Number(it.roe_pct ?? it.roe ?? 0)
+      : Number(it.risk_val ?? 0);
+    const vals = items.map(keyFn);
+    const maxV = Math.max(1e-6, ...vals, metricMode === 0 && median !== null ? median : 0) * 1.2;
     const pad = { l: 56, r: 20, t: 22, b: 48 };
     const pw = W - pad.l - pad.r;
     const ph = H - pad.t - pad.b;
 
     drawYGrid(pad, pw, ph, maxV, c, (v) => v.toFixed(1));
-    const bw = Math.min(64, (pw / items.length) * 0.56);
+    const bw = Math.min(68, (pw / items.length) * 0.56);
     items.forEach((it, i) => {
       const v = vals[i];
       const cx = pad.l + (i + 0.5) * (pw / items.length);
       const bh = (Math.max(0, v) / maxV) * ph;
       const y0 = pad.t + ph - bh;
-      const isT = it.role === "target" || it.is_target;
+      const isT = it.symbol === targetSym || it.role === "target" || it.is_target;
       ctx.fillStyle = isT ? c.accent : c.accent2;
       ctx.fillRect(cx - bw / 2, y0, bw, bh);
 
@@ -580,20 +597,20 @@
       ctx.font = "600 11px system-ui,sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "bottom";
-      ctx.fillText(v.toFixed(2), cx, y0 - 4);
+      ctx.fillText(v.toFixed(2) + (metricMode === 1 ? "%" : ""), cx, y0 - 4);
 
       ctx.fillStyle = c.muted;
       ctx.font = "11px system-ui,sans-serif";
       ctx.textBaseline = "top";
-      ctx.fillText(it.label || it.symbol || it.name || "", cx, pad.t + ph + 8);
+      ctx.fillText((it.symbol || it.issuer || it.name || "").replace(/^NSE:|^BSE:/, ""), cx, pad.t + ph + 8);
 
       hitBoxes.push({
-        x: cx - bw / 2, y: y0, w: bw, h: Math.max(bh, 12),
-        text: `${it.name || it.symbol}\n${metric}: ${v.toFixed(2)}${median !== null ? `\nvs median: ${fmtPct(((v - median) / (median || 1)) * 100)}` : ""}`,
+        x: cx - bw / 2, y: Math.min(y0, pad.t + ph - 16), w: bw, h: Math.max(bh, 16),
+        text: `${it.issuer || it.name || it.symbol}\n${metric}: ${Number(it.primary ?? it.value ?? 0).toFixed(2)}\nROE: ${Number(it.roe_pct ?? 0).toFixed(1)}%\n${d.risk_label || "Risk"}: ${Number(it.risk_val ?? 0).toFixed(2)}`,
       });
     });
 
-    if (median !== null) {
+    if (metricMode === 0 && median !== null) {
       const my = pad.t + ph - (median / maxV) * ph;
       ctx.save();
       ctx.strokeStyle = c.down;
@@ -608,13 +625,13 @@
   }
 
   function drawAgents(W, H, c) {
-    const items = d.items || [];
+    const items = d.rows || d.items || [];
     const sum = d.summary || {};
     setKpis([
-      { label: "Python Passed", value: sum.python_passed != null ? `${sum.python_passed}/${sum.python_total}` : "—", sub: sum.python_shared_ms != null ? `${sum.python_shared_ms.toFixed(1)} ms` : "" },
-      { label: "Rust Passed", value: sum.rust_passed != null ? `${sum.rust_passed}/${sum.rust_total}` : "—", sub: sum.rust_shared_ms != null ? `${sum.rust_shared_ms.toFixed(1)} ms` : "" },
-      { label: "Shared Speedup", value: sum.shared_speedup != null ? `${sum.shared_speedup.toFixed(2)}×` : "—", sub: sum.parity || "" },
-      { label: "Scenarios", value: String(items.length), sub: "2D latency bars" },
+      { label: "Runs × Scenarios", value: sum.runs != null ? `${sum.runs} × ${sum.scenarios ?? items.length}` : String(items.length), sub: sum.paths != null ? `${sum.paths} MC paths` : "" },
+      { label: "Python Shared", value: sum.py_shared_ms != null ? `${Number(sum.py_shared_ms).toFixed(1)} ms` : "—", sub: "Fallback backend" },
+      { label: "Rust Shared", value: sum.rs_shared_ms != null ? `${Number(sum.rs_shared_ms).toFixed(1)} ms` : "—", sub: "ATLAS_RUST=1" },
+      { label: "Shared Speedup", value: sum.shared_speedup != null ? `${Number(sum.shared_speedup).toFixed(2)}×` : "—", sub: `Parity: ${sum.parity || "—"}` },
     ]);
     setControls(["p50 Latency (ms)", "p95 Latency (ms)", "Speedup (×)"]);
     if (metricMode === 2) {
@@ -635,7 +652,7 @@
 
     if (metricMode === 2) {
       const vals = items.map((it) => Number(it.speedup || 0));
-      const maxV = Math.max(1.5, ...vals) * 1.15;
+      const maxV = Math.max(1.5, ...vals) * 1.18;
       drawYGrid(pad, pw, ph, maxV, c, (v) => v.toFixed(1) + "×");
       const bw = Math.min(34, slot * 0.56);
       const y1 = pad.t + ph - (1 / maxV) * ph;
@@ -652,7 +669,7 @@
         const cx = pad.l + (i + 0.5) * slot;
         const bh = (Math.max(0, v) / maxV) * ph;
         const y0 = pad.t + ph - bh;
-        ctx.fillStyle = v >= 1 ? c.accent : c.down;
+        ctx.fillStyle = v >= 1 ? c.accent : v > 0 ? c.down : c.muted;
         ctx.fillRect(cx - bw / 2, y0, bw, bh);
         ctx.fillStyle = c.ink;
         ctx.font = "600 10px system-ui,sans-serif";
@@ -664,22 +681,23 @@
         ctx.textBaseline = "top";
         ctx.fillText(it.short || it.scenario, cx, pad.t + ph + 8);
         hitBoxes.push({
-          x: cx - bw / 2, y: y0, w: bw, h: Math.max(bh, 12),
+          x: cx - slot / 2, y: pad.t, w: slot, h: ph,
           text: `${it.agent || ""} · ${it.label || it.scenario}\nSpeedup: ${v > 0 ? v.toFixed(2) + "×" : "n/a"}\nParity: ${it.parity || "—"}`,
         });
       });
       return;
     }
 
-    const pyKey = metricMode === 0 ? "python_p50_ms" : "python_p95_ms";
-    const rsKey = metricMode === 0 ? "rust_p50_ms" : "rust_p95_ms";
-    const maxV = Math.max(1e-3, ...items.flatMap((it) => [Number(it[pyKey] || 0), Number(it[rsKey] || 0)])) * 1.15;
+    const statKey = metricMode === 0 ? "p50" : "p95";
+    const pyVal = (it) => Number((it.py && it.py[statKey]) ?? it[`python_${statKey}_ms`] ?? 0);
+    const rsVal = (it) => Number((it.rs && it.rs[statKey]) ?? it[`rust_${statKey}_ms`] ?? 0);
+    const maxV = Math.max(1e-3, ...items.flatMap((it) => [pyVal(it), rsVal(it)])) * 1.15;
     drawYGrid(pad, pw, ph, maxV, c, (v) => v.toFixed(1));
     const bw = Math.min(20, slot * 0.34);
 
     items.forEach((it, i) => {
-      const py = Number(it[pyKey] || 0);
-      const rs = Number(it[rsKey] || 0);
+      const py = pyVal(it);
+      const rs = rsVal(it);
       const cx = pad.l + (i + 0.5) * slot;
       const pyH = (py / maxV) * ph;
       const rsH = (rs / maxV) * ph;
@@ -693,8 +711,8 @@
       ctx.textBaseline = "top";
       ctx.fillText(it.short || it.scenario, cx, pad.t + ph + 8);
       hitBoxes.push({
-        x: cx - bw - 2, y: pad.t, w: bw * 2 + 4, h: ph,
-        text: `${it.agent || ""} · ${it.label || it.scenario}\nPython: ${py.toFixed(3)} ms\nRust: ${rs.toFixed(3)} ms\nSpeedup: ${it.speedup ? Number(it.speedup).toFixed(2) + "×" : "n/a"}\nParity: ${it.parity || "—"}`,
+        x: cx - slot / 2, y: pad.t, w: slot, h: ph,
+        text: `${it.agent || ""} · ${it.label || it.scenario}\nPython (${statKey}): ${py.toFixed(3)} ms\nRust (${statKey}): ${rs.toFixed(3)} ms\nSpeedup: ${it.speedup ? Number(it.speedup).toFixed(2) + "×" : "n/a"}\nParity: ${it.parity || "—"}`,
       });
     });
   }
@@ -735,10 +753,15 @@
   canvas.addEventListener("mouseleave", () => { tip.style.display = "none"; });
 
   window.addEventListener("resize", draw);
+  if (typeof ResizeObserver !== "undefined") {
+    new ResizeObserver(() => draw()).observe(stage);
+  }
   if (window.matchMedia) {
-    window.matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", draw);
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    if (mq.addEventListener) mq.addEventListener("change", draw);
   }
   draw();
+  requestAnimationFrame(draw);
 })();
 </script>
 </body>
