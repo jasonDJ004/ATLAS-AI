@@ -263,7 +263,11 @@
       <button class="tbtn" id="btn-bb" type="button">BB</button>
       <button class="tbtn on-sr" id="btn-sr" type="button">S/R</button>
       <button class="tbtn on-vol" id="btn-vol" type="button">Vol</button>
-      <button class="tbtn" id="btn-fit" type="button">Fit</button>
+      <div class="pill-group" title="Zoom chart">
+        <button class="pill" id="btn-zout" type="button" title="Zoom out (−)">−</button>
+        <button class="pill" id="btn-zin" type="button" title="Zoom in (+)">+</button>
+        <button class="pill" id="btn-fit" type="button" title="Reset zoom (0)">Fit</button>
+      </div>
       <button class="tbtn" id="btn-theme" type="button">Light</button>
     </div>
   </div>
@@ -744,7 +748,38 @@
   document.getElementById("btn-bb").onclick = (e) => { showBB = !showBB; e.currentTarget.classList.toggle("on-bb", showBB); loadSeries(); };
   document.getElementById("btn-sr").onclick = (e) => { showSR = !showSR; e.currentTarget.classList.toggle("on-sr", showSR); drawSRLines(); };
   document.getElementById("btn-vol").onclick = (e) => { showVol = !showVol; e.currentTarget.classList.toggle("on-vol", showVol); loadSeries(); };
+  function zoomBy(factor) {
+    if (!currentBars.length) return;
+    const ts = chart.timeScale();
+    const range = ts.getVisibleLogicalRange();
+    if (!range) return;
+    const center = (range.from + range.to) / 2;
+    const span = Math.max(4, Math.min(currentBars.length + 10, (range.to - range.from) * factor));
+    const half = span / 2;
+    let from = center - half;
+    let to = center + half;
+    if (to > currentBars.length + 4) {
+      to = currentBars.length + 4;
+      from = Math.max(-2, to - span);
+    }
+    if (from < -2) {
+      from = -2;
+      to = Math.min(currentBars.length + 4, from + span);
+    }
+    ts.setVisibleLogicalRange({ from, to });
+  }
+
+  document.getElementById("btn-zin").onclick = () => zoomBy(0.7);
+  document.getElementById("btn-zout").onclick = () => zoomBy(1.4);
   document.getElementById("btn-fit").onclick = () => chart.timeScale().fitContent();
+  container.addEventListener("dblclick", () => chart.timeScale().fitContent());
+  window.addEventListener("keydown", (e) => {
+    if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) return;
+    if (e.key === "+" || e.key === "=") zoomBy(0.7);
+    else if (e.key === "-" || e.key === "_") zoomBy(1.4);
+    else if (e.key === "0") chart.timeScale().fitContent();
+  });
+
   document.getElementById("btn-theme").onclick = (e) => {
     theme = theme === "dark" ? "light" : "dark";
     document.documentElement.setAttribute("data-theme", theme);
