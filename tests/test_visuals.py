@@ -119,6 +119,37 @@ def test_static_formats_blocked(fmt):
         visuals.stress("2026-01-01", 1000, fmt=fmt)
     with pytest.raises(ValueError):
         visuals.peers(peer_demo(), fmt=fmt)
+    with pytest.raises(ValueError):
+        visuals.price_levels("NSE:DEMO", "2026-12-22", current_price=100, fmt=fmt)
+
+
+def test_price_levels_live_2d_html():
+    result = visuals.price_levels(
+        "NSE:DEMO",
+        "2026-12-22",
+        current_price=25.09,
+        series_by_tf={
+            "1M": [
+                {"t": "2026-12-01", "c": 24.93},
+                {"t": "2026-12-11", "c": 26.28},
+                {"t": "2026-12-22", "c": 25.09},
+            ],
+            "5D": [
+                {"t": "2026-12-16", "c": 25.43},
+                {"t": "2026-12-18", "c": 25.73},
+                {"t": "2026-12-22", "c": 25.09},
+            ],
+        },
+        supports=[{"label": "S1 Supertrend", "price": 24.55}, {"label": "S2 100-DMA", "price": 22.63}],
+        resistances=[{"label": "R1 50-DMA", "price": 26.63}, {"label": "R2 High", "price": 27.10}],
+        default_tf="1M",
+        synthetic=True,
+        fmt="html",
+    )
+    _assert_live_2d_html(result, "price")
+    assert result["data"]["timeframes"] == ["1D", "5D", "1M", "6M", "1Y", "3Y", "5Y"]
+    assert len(result["data"]["supports"]) == 2
+    assert len(result["data"]["resistances"]) == 2
 
 
 @pytest.mark.parametrize(

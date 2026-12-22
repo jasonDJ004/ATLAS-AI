@@ -335,7 +335,7 @@
       const $ = (id) => document.getElementById(id),
         canvas = $("canvas"),
         ctx = canvas.getContext("2d");
-      const periods = ["1M", "6M", "1Y", "3Y", "5Y", "MAX"],
+      const periods = ["1D", "5D", "1M", "6M", "1Y", "3Y", "5Y", "MAX"],
         demo = /*ATLAS_DATA*/ null;
       const hosted = window.parent !== window && !demo;
       const num = (n) =>
@@ -382,8 +382,16 @@
         }
       }
       function shift(end) {
-        const d = new Date(end + "T00:00:00Z"),
-          months = { "1M": 1, "6M": 6, "1Y": 12, "3Y": 36, "5Y": 60 }[period];
+        const d = new Date(end + "T00:00:00Z");
+        if (period === "1D") {
+          d.setUTCDate(d.getUTCDate() - 1);
+          return d.toISOString().slice(0, 10);
+        }
+        if (period === "5D") {
+          d.setUTCDate(d.getUTCDate() - 7);
+          return d.toISOString().slice(0, 10);
+        }
+        const months = { "1M": 1, "6M": 6, "1Y": 12, "3Y": 36, "5Y": 60 }[period];
         if (!months) return "";
         const day = d.getUTCDate();
         d.setUTCDate(1);

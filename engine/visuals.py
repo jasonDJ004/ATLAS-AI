@@ -298,3 +298,84 @@ def agents_compare(report, *, fmt="html", synthetic=True, as_of=None):
         data,
         extra=dict(summary=summary),
     )
+
+
+TIMEFRAMES = ("1D", "5D", "1M", "6M", "1Y", "3Y", "5Y")
+
+
+def price_levels(
+    symbol,
+    as_of,
+    *,
+    series_by_tf=None,
+    current_price=None,
+    supports=None,
+    resistances=None,
+    default_tf="1M",
+    subtitle="",
+    footnote="",
+    synthetic=False,
+    fmt="html",
+):
+    """Live 2D price chart with 1D/5D/1M/6M/1Y/3Y/5Y tabs and overlaid Support/Resistance lines.
+
+    Never fabricates missing bars: timeframes without verified points remain empty and are labeled
+    honestly in the viewer.
+    """
+    _check_fmt(fmt)
+    if not re.fullmatch(r"(?:NSE:|BSE:)?[A-Z0-9][A-Z0-9.&_-]{0,17}", symbol):
+        raise ValueError("Use an exchange symbol")
+    day = date.fromisoformat(as_of).strftime("%d %b %Y")
+    cur = _amount(current_price) if current_price is not None else None
+
+    clean_series = {}
+    for tf in TIMEFRAMES:
+        raw_pts = (series_by_tf or {}).get(tf) or []
+        pts = []
+        for p in raw_pts:
+            if not isinstance(p, dict) or "t" not in p or "c" not in p:
+                continue
+            pts.append({"t": str(p["t"]), "c": round(_amount(p["c"]), 4)})
+        clean_series[tf] = pts
+
+    def _clean_levels(items, prefix):
+        out = []
+        for idx, item in enumerate(items or [], 1):
+            if isinstance(item, dict):
+                lbl = str(item.get("label") or f"{prefix}{idx}")
+                val = round(_amount(item["price"]), 4)
+            else:
+                lbl = f"{prefix}{idx}"
+                val = round(_amount(item), 4)
+            out.append({"label": lbl, "price": val})
+        return out
+
+    sup = _clean_levels(supports, "S")
+    res = _clean_levels(resistances, "R")
+
+    chosen = default_tf if default_tf in TIMEFRAMES else "1M"
+    if not clean_series[chosen]:
+        for tf in TIMEFRAMES:
+            if clean_series[tf]:
+                chosen = tf
+                break
+
+    data = dict(
+        symbol=symbol,
+        timeframes=list(TIMEFRAMES),
+        default_tf=chosen,
+        current_price=round(cur, 4) if cur is not None else None,
+        series=clean_series,
+        supports=sup,
+        resistances=res,
+        subtitle=subtitle,
+        footnote=footnote or "Only verified observations are plotted; missing timeframes are never invented.",
+    )
+    return _build_response(
+        "price",
+        f"{symbol} · Price with Support & Resistance",
+        day,
+        synthetic,
+        data,
+        extra=dict(supports=sup, resistances=res, default_tf=chosen),
+    )

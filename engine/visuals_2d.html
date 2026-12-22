@@ -360,6 +360,8 @@
   const tip = document.getElementById("tip");
   let hitBoxes = [];
 
+  let activeTf = (kind === "price" && d.default_tf) ? d.default_tf : "1M";
+
   function draw() {
     const c = css();
     const rect = canvas.getBoundingClientRect();
@@ -372,7 +374,8 @@
     ctx.clearRect(0, 0, W, H);
     hitBoxes = [];
 
-    if (kind === "valuation") drawValuation(W, H, c);
+    if (kind === "price") drawPriceLevels(W, H, c);
+    else if (kind === "valuation") drawValuation(W, H, c);
     else if (kind === "stress") drawStress(W, H, c);
     else if (kind === "peers") drawPeers(W, H, c);
     else if (kind === "agents") drawAgents(W, H, c);
@@ -381,6 +384,194 @@
       ctx.font = "13px system-ui,sans-serif";
       ctx.textAlign = "center";
       ctx.fillText("No supported 2D dataset", W / 2, H / 2);
+    }
+  }
+
+  function drawPriceLevels(W, H, c) {
+    const tfs = d.timeframes || ["1D", "5D", "1M", "6M", "1Y", "3Y", "5Y"];
+    const seriesMap = d.series || {};
+    if (!tfs.includes(activeTf)) activeTf = d.default_tf || tfs[0];
+    const pts = (seriesMap[activeTf] || []).filter((p) => Number.isFinite(Number(p.c)));
+    const supports = (d.supports || []).filter((s) => Number.isFinite(Number(s.price)));
+    const resistances = (d.resistances || []).filter((r) => Number.isFinite(Number(r.price)));
+    const cur = Number.isFinite(Number(d.current_price))
+      ? Number(d.current_price)
+      : pts.length ? Number(pts[pts.length - 1].c) : NaN;
+
+    const nearestSup = supports.filter((s) => !Number.isFinite(cur) || s.price <= cur).sort((a, b) => b.price - a.price)[0] || supports[0];
+    const nearestRes = resistances.filter((r) => !Number.isFinite(cur) || r.price >= cur).sort((a, b) => a.price - b.price)[0] || resistances[0];
+    const periodChg = pts.length >= 2 ? ((Number(pts[pts.length - 1].c) - Number(pts[0].c)) / Number(pts[0].c)) * 100 : NaN;
+
+    document.getElementById("eyebrow").textContent = "ATLAS / 2D PRICE · SUPPORT & RESISTANCE";
+    setKpis([
+      { label: "Current / Latest", value: Number.isFinite(cur) ? fmtINR(cur) : "—", sub: `${d.symbol || ""} · ${activeTf}` },
+      { label: `${activeTf} Change`, value: Number.isFinite(periodChg) ? fmtPct(periodChg) : "No bars", sub: pts.length ? `${pts.length} verified pts` : "Not fabricated" },
+      { label: "Nearest Support", value: nearestSup ? fmtINR(nearestSup.price) : "—", sub: nearestSup ? nearestSup.label : "None" },
+      { label: "Nearest Resistance", value: nearestRes ? fmtINR(nearestRes.price) : "—", sub: nearestRes ? nearestRes.label : "None" },
+    ]);
+
+    controlsEl.innerHTML = "";
+    controlsEl.style.display = "flex";
+    tfs.forEach((tf) => {
+      const hasPts = (seriesMap[tf] || []).length > 0;
+      const el = document.createElement("button");
+      el.className = "btn" + (tf === activeTf ? " active" : "");
+      el.textContent = hasPts ? tf : `${tf} ·`;
+      el.title = hasPts ? `Show ${tf} price chart with S/R lines` : `No verified bars for ${tf}`;
+      if (!hasPts) el.style.opacity = "0.55";
+      el.onclick = () => {
+        activeTf = tf;
+        draw();
+      };
+      controlsEl.appendChild(el);
+    });
+
+    setLegend([
+      { label: `${d.symbol || "Price"} (${activeTf})`, color: c.accent2 },
+      { label: "Support line (S)", color: c.up },
+      { label: "Resistance line (R)", color: c.down },
+    ]);
+
+    const allPrices = [
+      ...pts.map((p) => Number(p.c)),
+      ...supports.map((s) => Number(s.price)),
+      ...resistances.map((r) => Number(r.price)),
+      ...(Number.isFinite(cur) ? [cur] : []),
+    ];
+    if (!allPrices.length) {
+      ctx.fillStyle = c.muted;
+      ctx.font = "13px system-ui,sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("No verified price observations available.", W / 2, H / 2);
+      return;
+    }
+
+    const minRaw = Math.min(...allPrices);
+    const maxRaw = Math.max(...allPrices);
+    const span = Math.max(0.5, maxRaw - minRaw);
+    const lo = Math.max(0, minRaw - span * 0.12);
+    const hi = maxRaw + span * 0.12;
+    const pad = { l: 58, r: 108, t: 22, b: 38 };
+    const pw = W - pad.l - pad.r;
+    const ph = H - pad.t - pad.b;
+    const yOf = (v) => pad.t + ph - ((v - lo) / (hi - lo)) * ph;
+
+    // Horizontal subtle grid
+    ctx.strokeStyle = c.grid;
+    ctx.fillStyle = c.muted;
+    ctx.font = "10px system-ui,sans-serif";
+    ctx.textAlign = "right";
+    ctx.textBaseline = "middle";
+    for (let t = 0; t <= 4; t++) {
+      const v = lo + ((hi - lo) * t) / 4;
+      const y = yOf(v);
+      ctx.beginPath();
+      ctx.moveTo(pad.l, y);
+      ctx.lineTo(pad.l + pw, y);
+      ctx.stroke();
+      ctx.fillText(fmtINR(v), pad.l - 6, y);
+    }
+
+    function drawLevelLine(lbl, price, color, dashed) {
+      const y = yOf(price);
+      ctx.save();
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1.4;
+      if (dashed) ctx.setLineDash([6, 4]);
+      ctx.beginPath();
+      ctx.moveTo(pad.l, y);
+      ctx.lineTo(pad.l + pw, y);
+      ctx.stroke();
+      ctx.restore();
+
+      const pillText = `${lbl} ${fmtINR(price)}`;
+      ctx.font = "600 10px system-ui,sans-serif";
+      const tw = Math.min(pad.r - 8, ctx.measureText(pillText).width + 8);
+      ctx.fillStyle = color;
+      ctx.fillRect(pad.l + pw + 4, y - 8, tw, 16);
+      ctx.fillStyle = "#ffffff";
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      ctx.fillText(pillText.slice(0, 18), pad.l + pw + 8, y);
+    }
+
+    // Draw Support & Resistance lines right INSIDE the chart
+    supports.forEach((s) => drawLevelLine(s.label.split(" ")[0], Number(s.price), c.up, true));
+    resistances.forEach((r) => drawLevelLine(r.label.split(" ")[0], Number(r.price), c.down, true));
+
+    if (pts.length >= 2) {
+      const xOf = (i) => pad.l + (i / (pts.length - 1)) * pw;
+      // Soft area fill under price line
+      ctx.save();
+      ctx.beginPath();
+      pts.forEach((p, i) => {
+        const x = xOf(i), y = yOf(Number(p.c));
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
+      ctx.lineTo(xOf(pts.length - 1), pad.t + ph);
+      ctx.lineTo(xOf(0), pad.t + ph);
+      ctx.closePath();
+      ctx.fillStyle = "rgba(37, 99, 235, 0.10)";
+      ctx.fill();
+      ctx.restore();
+
+      // Main 2D price line
+      ctx.save();
+      ctx.strokeStyle = c.accent2;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      pts.forEach((p, i) => {
+        const x = xOf(i), y = yOf(Number(p.c));
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+      ctx.restore();
+
+      // Points, X labels & hover hit zones
+      const base = Number(pts[0].c);
+      const slot = pw / pts.length;
+      const xStep = pts.length > 8 ? Math.ceil(pts.length / 6) : 1;
+      pts.forEach((p, i) => {
+        const x = xOf(i), val = Number(p.c), y = yOf(val);
+        ctx.fillStyle = i === pts.length - 1 ? c.accent : c.accent2;
+        ctx.beginPath();
+        ctx.arc(x, y, i === pts.length - 1 ? 4 : 2.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        if (i % xStep === 0 || i === pts.length - 1) {
+          ctx.fillStyle = c.muted;
+          ctx.font = "10px system-ui,sans-serif";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "top";
+          ctx.fillText(String(p.t).slice(0, 10), x, pad.t + ph + 8);
+        }
+        const chg = base > 0 ? ((val - base) / base) * 100 : 0;
+        const supTxt = nearestSup ? `\nSupport (${nearestSup.label}): ${fmtINR(nearestSup.price)} (${fmtPct(((val - nearestSup.price) / nearestSup.price) * 100)})` : "";
+        const resTxt = nearestRes ? `\nResist. (${nearestRes.label}): ${fmtINR(nearestRes.price)} (${fmtPct(((nearestRes.price - val) / val) * 100)} away)` : "";
+        hitBoxes.push({
+          x: x - Math.max(8, slot / 2), y: pad.t, w: Math.max(16, slot), h: ph,
+          text: `${p.t}\nPrice: ${fmtINR(val)} (${fmtPct(chg)} vs ${activeTf} start)${supTxt}${resTxt}`,
+        });
+      });
+    } else if (pts.length === 1) {
+      const y = yOf(Number(pts[0].c));
+      ctx.fillStyle = c.accent;
+      ctx.beginPath();
+      ctx.arc(pad.l + pw / 2, y, 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = c.muted;
+      ctx.font = "11px system-ui,sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(`${pts[0].t}: ${fmtINR(Number(pts[0].c))} (1 observation)`, pad.l + pw / 2, pad.t + ph + 8);
+    } else {
+      if (Number.isFinite(cur)) drawLevelLine("Now", cur, c.accent2, false);
+      ctx.fillStyle = c.muted;
+      ctx.font = "12px system-ui,sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(`No verified ${activeTf} bars available — S/R levels shown directly`, pad.l + pw / 2, pad.t + 16);
     }
   }
 
