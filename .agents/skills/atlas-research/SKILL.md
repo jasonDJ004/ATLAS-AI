@@ -46,6 +46,8 @@ PY
 
 Keep `order_flow=None` unless a verified live broker WebSocket tick feed is connected (never fabricate per-second buy/sell counts). Put full IST timestamps in `source`, and an ISO `YYYY-MM-DD` string in `as_of`.
 
+For historical events, run `historical_scenarios` on the saved stock, sector and market series. Report the walk-forward baselines, gaps and realized reactions separately from scenarios. Use `engine.seconds` only for explicitly requested one-second monitoring with an authorized feed. See `docs/historical-scenarios.md`.
+
 ## 3. Debate & Mandatory Judge Audit
 - For conflicting views in `STANDARD`/`DEEP`, run `engine.debate.run_debate(symbol, oracle, sentinel, ...)`.
 - Before giving any final action, **always invoke the `atlas-judge` skill** (`engine.judge.assess_decision(...)`) so every decision is audited for safety gates, invalidation, two-sided thesis, confidence calibration, and R:R sanity.

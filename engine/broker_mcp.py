@@ -3,7 +3,7 @@
 import asyncio
 import json
 import webbrowser
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, nullcontext
 from datetime import datetime
 from urllib.parse import urlsplit, parse_qs
 import httpx
@@ -177,7 +177,7 @@ async def upstream(url, operation, args, *, auth=None, headers=None):
                 return json.loads(response.content[0].text)
 
 
-async def kite_connect(config, operation, args):
+async def kite_connect(config, operation, args, *, session=None):
     params = {}
     if operation == "quotes":
         path = "/quote"
@@ -197,7 +197,8 @@ async def kite_connect(config, operation, args):
         "X-Kite-Version": "3",
         "Authorization": f'token {config["api_key"]}:{config["access_token"]}',
     }
-    async with httpx.AsyncClient(timeout=20) as client:
+    connection = httpx.AsyncClient(timeout=20) if session is None else nullcontext(session)
+    async with connection as client:
         response = await client.get(
             "https://api.kite.trade" + path, params=params, headers=headers
         )

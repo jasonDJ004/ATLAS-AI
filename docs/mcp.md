@@ -86,6 +86,10 @@ The server listens at `http://127.0.0.1:8765/mcp`. Configure the MCP client to s
 
 Use [daily_brief](daily.md) for portfolio P&L, risk scenarios, watchlist alerts, market movers and saved events. Reserve the `daily` alias for per-user settings. The dashboard at `/daily` uses the same ATLAS key as the MCP endpoint. Set `include_portfolio=false` for a market-only view. Supply a broker alias only on explicit request.
 
+## Historical scenarios
+
+[historical_scenarios and historical_portfolio](historical-scenarios.md) replay saved adjusted prices and run joint historical simulations. Reserve the `history` alias for the operator-configured directory. These local tools do not contact a broker or download market data.
+
 ## Tools and data limits
 
 - `list_brokers` returns aliases and directory entries. `research_schema` returns a guide and example input.

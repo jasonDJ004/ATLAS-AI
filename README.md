@@ -66,6 +66,12 @@ The brief compares the latest two stored closing prices using your current share
 
 [Set watchlist alerts](docs/daily.md#personalize-the-brief) for price moves, unusual volume or a price crossing your chosen level. ATLAS checks alerts when you open or refresh the brief.
 
+## Learn from past market events
+
+Ask **“How did Infosys, Nifty IT and the Sensex react to major sell-offs? What happened over the following five sessions?”** ATLAS can replay up to 25 years of available prices, compare similar periods and test forecasts against simple baselines. Portfolio simulations use shared historical months when enough dated history exists.
+
+[Set up historical scenarios and one-second monitoring](docs/historical-scenarios.md). The optional one-second monitor requires fresh, authorized broker quotes. Neither historical results nor frequent updates guarantee the next price.
+
 ## Connect market data and charts
 
 | To use | What to set up |
