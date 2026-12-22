@@ -1,19 +1,31 @@
-"""Batched correlated terminal values under a stationary Gaussian log-return model."""
+"""Shared historical block or Gaussian draws for buy-and-hold comparisons."""
 
 import numpy as np
+import pandas as pd
+from .data_provider import now
 from .native_stats import accelerated, functions, value_batch
 from .risk_analysis import validate, history, tail, period, YEAR
 
 
 def simulate(
-    values, prices, cash=0, months=12, n=10000, seed=42, entry_fees=0, backend="auto"
+    values,
+    prices,
+    cash=0,
+    months=12,
+    n=10000,
+    seed=42,
+    entry_fees=0,
+    backend="auto",
+    model="auto",
 ):
     return simulate_many(
-        [(values, cash, entry_fees)], prices, months, n, seed, backend
+        [(values, cash, entry_fees)], prices, months, n, seed, backend, model
     )[0]
 
 
-def simulate_many(cases, prices, months=12, n=10000, seed=42, backend="auto"):
+def simulate_many(
+    cases, prices, months=12, n=10000, seed=42, backend="auto", model="auto"
+):
     """Generate market paths once for up to four (exposures, cash, fees) cases."""
     if not 1 <= len(cases) <= 4:
         raise ValueError("Expected one to four cases")
@@ -30,23 +42,52 @@ def simulate_many(cases, prices, months=12, n=10000, seed=42, backend="auto"):
     allocations = np.array(
         [[v.get(k, 0) for k in p] + [cash] for v, cash, _ in cases], dtype=float
     )
-    days = YEAR * months // 12
-    logs = np.diff(np.log(p.values), axis=0)
-    mean = logs.mean(axis=0) * days
-    centered = logs - logs.mean(axis=0)
-    cov = centered.T @ centered * days / (len(logs) - 1)
-    eigen, basis = np.linalg.eigh(cov)
-    root = basis * np.sqrt(np.maximum(eigen, 0))
+    if model not in ("auto", "historical", "gaussian"):
+        raise ValueError("Unknown simulation model")
+    dated = isinstance(p.index, pd.DatetimeIndex)
+    historical = model == "historical" or (model == "auto" and dated and len(p) > YEAR)
+    if historical:
+        if (
+            not dated
+            or p.index.hasnans
+            or not p.index.equals(p.index.normalize())
+            or p.index[-1].date() > now().date()
+        ):
+            raise ValueError("Use completed, dated daily sessions")
+        p = p.loc[p.index[-1] - pd.DateOffset(years=25) :]
+        # 21 consecutive sessions per sampled month. Every stock uses the same dates.
+        gaps = p.index.to_series().diff().dt.days.gt(5).cumsum().to_numpy()
+        eligible = gaps[21:] == gaps[:-21]
+        blocks = (np.log(p.values[21:]) - np.log(p.values[:-21]))[eligible]
+        if len(p) <= YEAR or len(blocks) < YEAR // 2:
+            raise ValueError(
+                "Need at least 252 returns and 126 complete monthly windows"
+            )
+        description = f"Joint historical bootstrap · {len(blocks)} eligible 21-session blocks sampled with replacement. Cash earns zero. Cross-block persistence omitted."
+    else:
+        days = YEAR * months // 12
+        logs = np.diff(np.log(p.values), axis=0)
+        mean = logs.mean(axis=0) * days
+        centered = logs - logs.mean(axis=0)
+        cov = centered.T @ centered * days / (len(logs) - 1)
+        eigen, basis = np.linalg.eigh(cov)
+        root = basis * np.sqrt(np.maximum(eigen, 0))
+        description = "Buy and hold, iid Gaussian daily log returns with historical drift and covariance. Cash earns zero. Regime changes and fat tails omitted."
     rng = np.random.default_rng(seed)
     terminals = np.empty((len(cases), n))
     batch = min(8192, max(1, 500000 // max(len(p.columns), 1)))
     with np.errstate(over="raise", invalid="raise"):
         for start in range(0, n, batch):
             dest = terminals[:, start : start + batch]
-            draws = rng.standard_normal((dest.shape[1], len(p.columns)))
-            # Preserve the RNG stream across all portfolio choices.
-            factors = root @ draws.T
-            factors += mean[:, None]
+            if historical:
+                indices = rng.integers(len(blocks), size=(dest.shape[1], months))
+                factors = np.ascontiguousarray(blocks[indices[:, 0]].T)
+                for month in range(1, months):
+                    factors += blocks[indices[:, month]].T
+            else:
+                draws = rng.standard_normal((dest.shape[1], len(p.columns)))
+                factors = root @ draws.T
+                factors += mean[:, None]
             np.exp(factors, out=factors)
             if kernels:
                 dest[:] = value_batch(kernels[1], factors, allocations)
@@ -54,11 +95,12 @@ def simulate_many(cases, prices, months=12, n=10000, seed=42, backend="auto"):
                 dest[:] = allocations[:, :-1] @ factors
                 dest += allocations[:, -1:]
     return [
-        _report(t, i, backend, p, n, months, seed) for t, i in zip(terminals, initials)
+        _report(t, i, backend, p, n, months, seed, description)
+        for t, i in zip(terminals, initials)
     ]
 
 
-def _report(terminal, initial, backend, p, n, months, seed):
+def _report(terminal, initial, backend, p, n, months, seed, description):
     stats = accelerated(terminal, initial, backend)
     return dict(
         **period(p),
@@ -67,7 +109,7 @@ def _report(terminal, initial, backend, p, n, months, seed):
         initial=initial,
         months=months,
         seed=seed,
-        model="Buy and hold, iid Gaussian daily log returns with historical drift and covariance. Cash earns zero. Regime changes and fat tails omitted.",
+        model=description,
         **(stats if stats is not None else python_stats(terminal, initial)),
     )
 

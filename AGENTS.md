@@ -81,3 +81,9 @@ When the user wants an interactive graph, use market_chart with an exchange-qual
 ## Stored equity history
 
 Use stored_prices for NSE EQ historical OHLCV when available. Inspect coverage, dates and provenance. Distinguish community data from official NSE files. Prices are unadjusted and may have gaps. Never mark an archived close as a verified current quote or infer financial grades from it. See docs/market-data.md for authorized import and sync.
+
+## Historical simulations and one-second research
+
+For long-run sector events and forecasts, use historical_scenarios or engine.history_store.study_saved. State the actual coverage for each series, reaction dates, subsequent returns and sample counts. Lead with walk-forward errors versus both baselines. Treat outcomes as scenarios. Avoid directional calls when there is no demonstrated edge. For portfolios use historical_portfolio or engine.history_store.portfolio_prices with adjusted series for all alternatives and model="historical". Never substitute unadjusted archive prices. Use the personal archive only on explicit opt-in under its license.
+
+For requested one-second research use engine.seconds only with an authorized feed, check expiry and stop when the session ends. Daily history cannot validate one-second predictions. Report missing data or unavailable access. See docs/historical-scenarios.md.

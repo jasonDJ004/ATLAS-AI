@@ -33,7 +33,7 @@ def test_stdio():
         async with stdio_client(config) as streams, ClientSession(*streams) as client:
             await client.initialize()
             tools = (await client.list_tools()).tools
-            assert len(tools) == 11
+            assert len(tools) == 13
             tool = next(t for t in tools if t.name == "market_chart")
             resource = (await client.list_resources()).resources[0]
             assert str(resource.uri) == tool.meta["ui"]["resourceUri"]

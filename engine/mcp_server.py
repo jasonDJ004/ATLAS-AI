@@ -21,6 +21,8 @@ from starlette.responses import PlainTextResponse
 from .broker_mcp import DIRECTORY, DesktopLogin, fetch, normalize
 from .data_provider import broker, now
 from .intelligence import analyze
+from .history_store import STORE, portfolio_prices, study_saved
+from .monte_carlo import simulate
 from . import chart, daily, daily_app, google_finance, google_setup, market_data
 
 accounts = ContextVar("accounts", default={})
@@ -35,13 +37,14 @@ READ = ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorldHint=T
 LOCAL = ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorldHint=False)
 
 
+RESERVED = {"google_finance", "charts", "daily", "history"}
+
+
 @server.tool(annotations=LOCAL)
 def list_brokers() -> dict[str, Any]:
     """List configured account aliases and known trading MCP projects. Availability requires a successful read."""
     return {
-        "accounts": [
-            a for a in accounts.get() if a not in ("google_finance", "charts", "daily")
-        ],
+        "accounts": [a for a in accounts.get() if a not in RESERVED],
         "directory": DIRECTORY,
         "google_finance_configured": bool(accounts.get().get("google_finance")),
     }
@@ -75,7 +78,7 @@ def clean(obj):
 
 async def read(account, operation, **args):
     config = accounts.get().get(account)
-    if not config or account in ("google_finance", "charts", "daily"):
+    if not config or account in RESERVED:
         raise ToolError("Unknown account. Check list_brokers.")
     try:
         return clean(
@@ -228,6 +231,60 @@ async def stored_prices(symbol: str, limit: int = 30) -> dict[str, Any]:
     )
 
 
+def _history_root():
+    root = accounts.get().get("history", {}).get("directory")
+    if not root:
+        raise ToolError("No history directory configured for this account.")
+    return root
+
+
+@server.tool(annotations=LOCAL)
+async def historical_portfolio(
+    values: dict[str, float],
+    cash: float = 0,
+    months: int = 12,
+    as_of: str | None = None,
+) -> dict[str, Any]:
+    """Simulate 1–50 exchange-qualified positions in INR on common saved adjusted history. Uses 10,000 historical block draws. Only use with permission to share exposures with this client."""
+    root = _history_root()
+    if not 1 <= len(values) <= 50 or any(
+        not re.fullmatch(r"(?:NSE|BSE):[A-Z0-9][A-Z0-9.&_-]{0,17}", s) or value <= 0
+        for s, value in values.items()
+    ):
+        raise ToolError("Supply positive INR amounts for 1–50 stocks.")
+    try:
+        prices = await asyncio.to_thread(portfolio_prices, values, root, as_of)
+        report = await asyncio.to_thread(
+            simulate, values, prices, cash, months, model="historical"
+        )
+        return json.loads(json.dumps(report, allow_nan=False))
+    except (
+        ValueError,
+        KeyError,
+        TypeError,
+        OSError,
+        OverflowError,
+        FloatingPointError,
+    ):
+        raise ToolError(
+            "Check portfolio, dates and aligned adjusted histories."
+        ) from None
+
+
+@server.tool(annotations=LOCAL)
+async def historical_scenarios(
+    symbol: str, horizon: int = 5, as_of: str | None = None
+) -> dict[str, Any]:
+    """Replay up to 25 years of saved stock, sector and market history. Horizon 1, 5 or 20 sessions. Report walk-forward errors, dates and gaps. Never a live quote or trading signal."""
+    root = _history_root()
+    try:
+        return await asyncio.to_thread(study_saved, root, symbol, horizon, as_of)
+    except (ValueError, KeyError, TypeError, OSError, OverflowError):
+        raise ToolError(
+            "Check saved history, public ticker, horizon and ISO date."
+        ) from None
+
+
 chart.register(server, accounts, google_watchlist, live_quotes, daily_history)
 daily_app.register(server, accounts, live_quotes)
 
@@ -303,6 +360,7 @@ def main():
         if args.kite_login:
             bindings["kite"] = {"login": DesktopLogin()}
         bindings.setdefault("daily", daily.desktop())
+        bindings.setdefault("history", {"directory": str(STORE)})
         accounts.set(bindings)
         server.run()
 

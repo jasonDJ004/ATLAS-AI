@@ -16,6 +16,7 @@ Research only. Keep all personal holdings, CSVs, and memory local and gitignored
 ## 2. Rust-Accelerated Simulation & Risk Checks
 - **STANDARD**: `10,000` Monte Carlo paths; **DEEP**: `100,000` (up to `1M` when requested and feasible).
 - Verify backend field (`rust` vs Python fallback) and disclose if fallback occurs.
+- Use `engine.history_store.portfolio_prices` with approved adjusted data for all holdings and alternatives. Run `engine.what_if.compare(..., prices=prices, model="historical")` to share 21-session blocks across choices. Disclose coverage and model limits. See `docs/historical-scenarios.md`.
 - Key entrypoints:
   - `engine.native_stats.concentration_metrics(values, cash=...)`
   - `engine.native_stats.stress_shocks(values, shocks, cash=...)`
