@@ -263,6 +263,22 @@
   .sr-strength { font-size: 9.5px; padding: 0 4px; border-radius: 4px; background: rgba(148,163,184,0.18); color: var(--text); }
   .sr-dist { opacity: 0.85; font-size: 10px; font-weight: 600; }
 
+  .tbtn.on-bm { color: var(--amber); border-color: rgba(245, 158, 11, 0.55); background: rgba(245, 158, 11, 0.14); }
+  .events-bar {
+    display: none; flex-wrap: wrap; align-items: center; gap: 6px;
+    padding: 8px 16px; background: var(--surface-2); border-top: 1px solid var(--border);
+  }
+  .events-bar.open { display: flex; }
+  .evt-chip {
+    display: inline-flex; align-items: center; gap: 4px;
+    font-size: 10.5px; font-weight: 700; padding: 3px 8px; border-radius: 6px;
+    background: var(--surface); border: 1px solid var(--border); color: var(--text);
+    cursor: pointer; transition: border-color 0.12s ease, transform 0.1s ease;
+  }
+  .evt-chip:hover { border-color: var(--accent); transform: translateY(-1px); }
+  .evt-chip.active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+  .evt-detail { font-size: 10.5px; color: var(--muted); margin-left: auto; }
+
   .ftr {
     display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px;
     padding: 7px 16px; font-size: 10px; color: var(--muted);
@@ -306,6 +322,7 @@
       <button class="tbtn on-vol" id="btn-vol" type="button">Vol</button>
       <button class="tbtn" id="btn-rsi" type="button">RSI</button>
       <button class="tbtn" id="btn-macd" type="button">MACD</button>
+      <button class="tbtn" id="btn-bm" type="button" style="display:none" title="Toggle normalized % return comparison vs benchmark">vs NIFTY</button>
       <div class="pill-group" title="Zoom chart">
         <button class="pill" id="btn-zout" type="button" title="Zoom out (−)">−</button>
         <button class="pill" id="btn-zin" type="button" title="Zoom in (+)">+</button>
@@ -371,6 +388,8 @@
     <div class="sr-strip" id="sr-strip"></div>
   </div>
 
+  <div class="events-bar" id="events-bar"></div>
+
   <div class="ftr">
     <span><strong>Research only</strong> · TradingView Lightweight Charts™ (Apache-2.0) · No image/PDF export · Per-second counts require live broker feed</span>
     <span id="meta"></span>
@@ -388,6 +407,9 @@
   const resistances = payload.resistances || [];
   const orderFlow = payload.order_flow || null;
   const exchanges = payload.exchanges || ["NSE"];
+  const benchmark = payload.benchmark || null;
+  const bmSeriesMap = (benchmark && benchmark.series) || {};
+  const bmLabel = (benchmark && benchmark.label) || "NIFTY 50";
 
   let activeTf = payload.default_tf || "1Y";
   let chartStyle = "area"; // "area" | "candles" | "line"
@@ -398,6 +420,13 @@
   let highlightPrice = null;
   let activeLevels = { supports: [], resistances: [], pivot: null };
   let showVol = true;
+  let showBenchmark = false;
+  let activeMarkerTime = null;
+  const bmBtn = document.getElementById("btn-bm");
+  if (bmBtn && benchmark) {
+    bmBtn.textContent = "vs " + bmLabel.replace(/\s*50$/, "");
+    bmBtn.style.display = "inline-flex";
+  }
   let theme = "dark";
   if (window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches) {
     theme = "light";
@@ -556,7 +585,7 @@
     handleScale: { axisPressedMouseMove: true, mouseWheel: true, pinch: true },
   });
 
-  let priceSeries = null, volSeries = null, smaSeries = null, emaSeries = null, bbUp = null, bbLo = null;
+  let priceSeries = null, volSeries = null, smaSeries = null, emaSeries = null, bbUp = null, bbLo = null, bmSeries = null;
   let priceLines = [], currentBars = [], smaMap = new Map(), emaMap = new Map();
 
   function applyChartTheme() {
@@ -573,10 +602,10 @@
   }
 
   function clearAllSeries() {
-    [priceSeries, volSeries, smaSeries, emaSeries, bbUp, bbLo].forEach((s) => {
+    [priceSeries, volSeries, smaSeries, emaSeries, bbUp, bbLo, bmSeries].forEach((s) => {
       if (s) { try { chart.removeSeries(s); } catch (_) {} }
     });
-    priceSeries = volSeries = smaSeries = emaSeries = bbUp = bbLo = null;
+    priceSeries = volSeries = smaSeries = emaSeries = bbUp = bbLo = bmSeries = null;
     priceLines = [];
   }
 
@@ -672,7 +701,7 @@
     }
     srCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
     srCtx.clearRect(0, 0, W, H);
-    if (srMode === "off" || !priceSeries) return;
+    if (srMode === "off" || showBenchmark || !priceSeries) return;
 
     const plotRight = Math.max(60, W - 78);
     function paintBand(lvl, isSup, isPiv) {
@@ -918,6 +947,60 @@
     }
     empty.style.display = "none";
 
+    const bmBars = bmSeriesMap[activeTf] || [];
+    if (bmBtn && benchmark) {
+      bmBtn.disabled = bmBars.length < 2;
+      bmBtn.title = bmBars.length >= 2 ? `Compare normalized % return vs ${bmLabel}` : `No ${bmLabel} bars for ${activeTf}`;
+    }
+
+    const useBm = showBenchmark && bmBars.length >= 2;
+    if (useBm) {
+      const baseStock = currentBars[0].close;
+      const bmByTime = new Map(bmBars.map((b) => [b.time, b.close]));
+      let baseBm = null;
+      const bmPts = [];
+      currentBars.forEach((b) => {
+        const v = bmByTime.get(b.time);
+        if (Number.isFinite(v) && v > 0) {
+          if (baseBm === null) baseBm = v;
+          bmPts.push({ time: b.time, value: ((v - baseBm) / baseBm) * 100 });
+        }
+      });
+      const stockPct = currentBars.map((b) => ({ time: b.time, value: ((b.close - baseStock) / baseStock) * 100 }));
+      const sLast = stockPct[stockPct.length - 1].value;
+      const bLast = bmPts.length ? bmPts[bmPts.length - 1].value : NaN;
+      const upPct = sLast >= 0;
+      priceSeries = chart.addLineSeries({
+        color: upPct ? css("--bull") : css("--bear"),
+        lineWidth: 2.2,
+        priceFormat: { type: "custom", formatter: (p) => `${p >= 0 ? "+" : ""}${p.toFixed(1)}%` },
+        title: (payload.symbol || "Stock").replace(/^(NSE|BSE):/, ""),
+      });
+      priceSeries.setData(stockPct);
+      if (bmPts.length) {
+        bmSeries = chart.addLineSeries({
+          color: css("--amber"), lineWidth: 1.8, lineStyle: LightweightCharts.LineStyle.Dashed,
+          priceFormat: { type: "custom", formatter: (p) => `${p >= 0 ? "+" : ""}${p.toFixed(1)}%` },
+          title: bmLabel,
+        });
+        bmSeries.setData(bmPts);
+      }
+      priceSeries.createPriceLine({ price: 0, color: css("--muted"), lineWidth: 1, lineStyle: LightweightCharts.LineStyle.Dotted, axisLabelVisible: true, title: "0%" });
+      renderEventsBar(currentBars);
+      renderHeader(currentBars);
+      renderPulse(currentBars);
+      const pill = document.getElementById("delta-pill");
+      if (Number.isFinite(bLast)) {
+        const alpha = sLast - bLast;
+        pill.textContent = `Stock ${fmtPct(sLast)} vs ${bmLabel} ${fmtPct(bLast)} (${alpha >= 0 ? "+" : ""}${alpha.toFixed(1)}pp)`;
+        pill.className = "delta-pill " + (alpha >= 0 ? "up" : "dn");
+      }
+      chart.timeScale().fitContent();
+      requestAnimationFrame(() => requestAnimationFrame(paintSROverlay));
+      if (window.__atlasPanesReady) renderSubPanes();
+      return;
+    }
+
     const up = currentBars[currentBars.length - 1].close >= currentBars[0].open;
     if (chartStyle === "area") {
       priceSeries = chart.addAreaSeries({
@@ -998,12 +1081,52 @@
       if (ms.length) priceSeries.setMarkers(ms);
     }
 
+    renderEventsBar(currentBars);
     drawSRLines();
     renderHeader(currentBars);
     renderPulse(currentBars);
     chart.timeScale().fitContent();
     requestAnimationFrame(() => requestAnimationFrame(paintSROverlay));
     if (window.__atlasPanesReady) renderSubPanes();
+  }
+
+  function renderEventsBar(bars) {
+    const el = document.getElementById("events-bar");
+    if (!el) return;
+    const validTimes = new Set(bars.map((b) => b.time));
+    const ms = Array.isArray(payload.markers) ? payload.markers.filter((m) => validTimes.has(m.time)) : [];
+    if (!ms.length) {
+      el.classList.remove("open");
+      el.innerHTML = "";
+      return;
+    }
+    el.classList.add("open");
+    el.innerHTML = `<span class="sr-title">Events (${ms.length})</span>`;
+    const detail = document.createElement("span");
+    detail.className = "evt-detail";
+    ms.forEach((m) => {
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = "evt-chip" + (activeMarkerTime === m.time ? " active" : "");
+      chip.textContent = `${m.text || "Event"} · ${String(m.time)}`;
+      chip.onclick = () => {
+        activeMarkerTime = m.time;
+        const idx = bars.findIndex((b) => b.time === m.time);
+        if (idx >= 0) {
+          const from = Math.max(0, idx - 18);
+          const to = Math.min(bars.length - 1, idx + 18);
+          chart.timeScale().setVisibleLogicalRange({ from, to });
+          requestAnimationFrame(paintSROverlay);
+        }
+        detail.textContent = m.note ? `${m.time}: ${m.note}` : `${m.time}: ${m.text || "Marked event"}`;
+        el.querySelectorAll(".evt-chip").forEach((c) => c.classList.remove("active"));
+        chip.classList.add("active");
+      };
+      el.appendChild(chip);
+    });
+    const lastM = ms[ms.length - 1];
+    detail.textContent = lastM.note ? `${lastM.time}: ${lastM.note}` : "Click an event chip to zoom";
+    el.appendChild(detail);
   }
 
   chart.subscribeCrosshairMove((param) => {
@@ -1170,6 +1293,13 @@
     e.currentTarget.classList.toggle("on-ema", showMACD);
     renderSubPanes();
   };
+  if (bmBtn) {
+    bmBtn.onclick = (e) => {
+      showBenchmark = !showBenchmark;
+      e.currentTarget.classList.toggle("on-bm", showBenchmark);
+      loadSeries();
+    };
+  }
   document.getElementById("btn-save").onclick = () => {
     const html = "<!doctype html>\n" + document.documentElement.outerHTML;
     const blob = new Blob([html], { type: "text/html;charset=utf-8" });

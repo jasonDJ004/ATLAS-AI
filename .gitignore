@@ -31,9 +31,6 @@ private/
 .codex/config.toml
 .codex/auth.json
 /native/target/
-!docs/stress-demo.png
-!docs/sector-demo.png
-!docs/candles-demo.png
 *service-account*.json
 *service_account*.json
 client_secret*.json

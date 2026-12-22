@@ -397,6 +397,7 @@ def trading_chart(
     exchanges=None,
     order_flow=None,
     markers=None,
+    benchmark=None,
     default_tf="1Y",
     subtitle="",
     source="Real OHLCV",
@@ -415,34 +416,47 @@ def trading_chart(
     day = date.fromisoformat(as_of).strftime("%d %b %Y")
     cur = _amount(current_price) if current_price is not None else None
 
-    clean_series = {}
-    for tf in TIMEFRAMES:
-        raw_bars = (series_by_tf or {}).get(tf) or []
-        seen = set()
-        bars = []
-        for b in raw_bars:
-            if not isinstance(b, dict) or "time" not in b:
-                continue
-            t = b["time"]
-            if t in seen:
-                continue
-            o, h, l, c = b.get("open"), b.get("high"), b.get("low"), b.get("close")
-            if not all(isinstance(v, (int, float)) and isfinite(v) and v > 0 for v in (o, h, l, c)):
-                continue
-            seen.add(t)
-            vol = b.get("volume", 0)
-            vol = float(vol) if isinstance(vol, (int, float)) and isfinite(vol) and vol >= 0 else 0.0
-            bars.append(
-                {
-                    "time": int(t) if isinstance(t, int) else str(t),
-                    "open": round(float(o), 4),
-                    "high": round(float(h), 4),
-                    "low": round(float(l), 4),
-                    "close": round(float(c), 4),
-                    "volume": round(vol, 2),
-                }
-            )
-        clean_series[tf] = bars
+    def _clean_series_map(raw_map):
+        out = {}
+        for tf in TIMEFRAMES:
+            raw_bars = (raw_map or {}).get(tf) or []
+            seen = set()
+            bars = []
+            for b in raw_bars:
+                if not isinstance(b, dict) or "time" not in b:
+                    continue
+                t = b["time"]
+                if t in seen:
+                    continue
+                o, h, l, c = b.get("open"), b.get("high"), b.get("low"), b.get("close")
+                if not all(isinstance(v, (int, float)) and isfinite(v) and v > 0 for v in (o, h, l, c)):
+                    continue
+                seen.add(t)
+                vol = b.get("volume", 0)
+                vol = float(vol) if isinstance(vol, (int, float)) and isfinite(vol) and vol >= 0 else 0.0
+                bars.append(
+                    {
+                        "time": int(t) if isinstance(t, int) else str(t),
+                        "open": round(float(o), 4),
+                        "high": round(float(h), 4),
+                        "low": round(float(l), 4),
+                        "close": round(float(c), 4),
+                        "volume": round(vol, 2),
+                    }
+                )
+            out[tf] = bars
+        return out
+
+    clean_series = _clean_series_map(series_by_tf)
+    clean_benchmark = None
+    if isinstance(benchmark, dict) and benchmark.get("series_by_tf"):
+        bm_series = _clean_series_map(benchmark.get("series_by_tf"))
+        if any(bm_series.values()):
+            clean_benchmark = {
+                "label": str(benchmark.get("label") or "NIFTY 50"),
+                "symbol": str(benchmark.get("symbol") or "^NSEI"),
+                "series": bm_series,
+            }
 
     def _clean_levels(items, prefix):
         out = []
@@ -498,6 +512,7 @@ def trading_chart(
         exchanges=valid_exchanges,
         order_flow=clean_flow,
         markers=list(markers) if markers else [],
+        benchmark=clean_benchmark,
         timeframes=list(TIMEFRAMES),
         default_tf=chosen,
         current_price=round(cur, 4) if cur is not None else None,

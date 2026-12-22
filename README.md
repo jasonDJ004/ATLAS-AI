@@ -28,6 +28,8 @@ Use ATLAS in Codex, Claude Code or Google Antigravity. Your chat client supplies
 
 If you prefer the terminal, run these commands from that folder on macOS or Linux. [Windows setup](RUNBOOK.md#developer-setup) is also available.
 
+> **Live 2D HTML charts only:** Static `docs/*-demo.png` screenshots have been removed; use `engine.demo.candle_demo(fmt="html")` or `engine.visuals.trading_chart(..., fmt="html")` for interactive TradingView Lightweight Charts v4.2.3 views.
+
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
