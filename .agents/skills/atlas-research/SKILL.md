@@ -14,8 +14,17 @@ Launch `oracle` and `sentinel` in parallel using `.codex/agents/oracle.toml` and
 - **ORACLE** → `as_of`, `events[]`, `peer_stats` (3–5 direct Indian peers, valid count, median gap), `levels_20` (prior 20-bar low/high **excluding latest bar**), `stale_flags[]`, `gaps[]`, `confidence`.
 - **SENTINEL** → `as_of`, `threats[5]`, `exposure`, `vetoes[]`, `gaps[]`, `confidence`, `mitigations[]`.
 
-## 2. One-Shot Data, Rust Quant & Live 2D Chart
-Fetch `1D`–`5Y` bars once via `engine.market_router.fetch_ohlcv(symbol, tf)` (reusing the snapshot across specialists), compute Rust `technical_metrics`, and render the self-contained chart in one pass:
+## 2. Fast-Path Pipeline, Rust Quant & Live 2D Chart
+For end-to-end concurrent research (OHLCV + quote + news + macro regime + filings + Rust quant/alerts + Judge, TTL-cached via `engine.fast_cache`), run `engine.fast_pipeline`:
+
+```bash
+# Modes: quick (0 MC paths), standard (10k fat-tail MC + stress + PIT backtest), deep (100k MC)
+ATLAS_RUST=1 .venv/bin/python -m engine.fast_pipeline NSE:SYMBOL --mode quick --html reports/SYMBOL_quick.html
+```
+
+Supports `--json`, `--html OUT.html` (rejects `.png`/`.pdf`/`.svg`/`.jpg`), `--no-cache`, and `--portfolio INR`.
+
+Or fetch `1D`–`5Y` bars once via `engine.market_router.fetch_ohlcv(symbol, tf)` (reusing the snapshot across specialists), compute Rust `technical_metrics`, and render a targeted chart in one pass:
 
 ```bash
 ATLAS_RUST=1 .venv/bin/python - <<'PY'
@@ -38,11 +47,19 @@ PY
 ### Chart Picker
 | Request | Helper | Template |
 | :--- | :--- | :--- |
+| Full fast-path plain-English stock dashboard (price map, sparkline, stress, MC histogram, latency) | `engine.fast_dashboard.render_fast_dashboard(report)` / `write_fast_dashboard(report, out_path)` | Self-contained Canvas 2D HTML (no CDN/SVG) |
 | Stock price, `1D–5Y`, S/R zones, `vs NIFTY`, event markers, RSI/MACD | `engine.visuals.trading_chart(..., as_of="YYYY-MM-DD", benchmark=..., markers=..., fmt="html")` | `engine/trading_chart.html` (vendored LWC v4.2.3) |
 | Valuation sensitivity (3 multiples: low/base/high) | `engine.visuals.valuation(..., fmt="html")` | `engine/visuals_2d.html` |
 | Portfolio crash stress | `engine.visuals.stress(..., fmt="html")` | `engine/visuals_2d.html` |
 | Direct-peer comparison | `engine.visuals.peers(..., fmt="html")` | `engine/visuals_2d.html` |
 | Rust vs Python 100× benchmark | `engine.visuals.agents_compare(..., fmt="html")` | `engine/visuals_2d.html` |
+
+### Supporting Research Modules
+- **`engine.regime`** — `classify_regime(snapshot)` & `fetch_india_macro_snapshot()` for 4 plain-English macro regimes (`risk_on`, `range_bound`, `risk_off`, `stress`), coverage-weighted confidence, and 5 sector impacts.
+- **`engine.corporate_actions`** — `CorporateAction`, `action_factor()`, `adjust_ohlcv_bars()` (strict `time < ex_date`, non-mutating), `adjust_per_share_metric()`, and `reconcile_vendor_eps()` for split/bonus mismatches.
+- **`engine.filings_rag`** — `FilingIndex` (local SQLite FTS5 BM25 under gitignored `data/filings/`), `scan_prompt_injection()`, and `extract_risk_signals()` across 7 plain-English categories (`untrusted_data=True`, verbatim citations).
+- **`engine.news_feed`** — `fetch_company_news(symbol, days=7, limit=10)` via Finnhub `/company-news` primary with zero-key Google News RSS/Atom XML fallback (all articles tagged `untrusted_data=True`).
+- **`engine.fast_dashboard`** — zero-dependency Canvas 2D HTML dashboard writer (`write_fast_dashboard` rejects `.png`/`.jpg`/`.jpeg`/`.svg`/`.pdf`).
 
 Keep `order_flow=None` unless a verified live broker WebSocket tick feed is connected (never fabricate per-second buy/sell counts). Put full IST timestamps in `source`, and an ISO `YYYY-MM-DD` string in `as_of`.
 
