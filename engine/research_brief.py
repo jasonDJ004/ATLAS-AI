@@ -18,6 +18,8 @@ import math
 from pathlib import Path
 from typing import Any
 
+from .reader import stock_summary, warning_text
+
 __all__ = ["build_research_brief", "render_research_markdown"]
 
 RESEARCH_DISCLAIMER = (
@@ -178,7 +180,7 @@ def _pick_num(data: dict[str, Any], keys: tuple[str, ...]) -> float | None:
 
 def _friendly_flag(text: str) -> str:
     """Attach a brief plain-English prefix for well-known judge flag codes."""
-    raw = str(text).strip()
+    raw = warning_text(str(text).strip())
     prefixes = {
         "gate_override:": "Safety gate forced action — ",
         "stale_data:": "Outdated or missing price time — ",
@@ -1363,6 +1365,7 @@ def build_research_brief(
 
     brief: dict[str, Any] = {
         "headline": headline,
+        "reader": stock_summary(report, fund),
         "investor_view": investor_view,
         "company_view": company_view,
         "scorecard": scorecard,
@@ -1392,9 +1395,23 @@ def render_research_markdown(brief: dict[str, Any]) -> str:
 
     sym = str(prov.get("symbol") or "UNKNOWN")
     rr_txt = f"{wl['reward_risk']:.2f}×" if _finite(wl.get("reward_risk")) is not None else "n/a"
+    reader = brief.get("reader") or {}
+    intro = []
+    if reader:
+        intro = [
+            f'## {reader["headline"]}',
+            reader["price"],
+            (f'**{reader["period"]}** · ' if reader["period"] else "") + reader["business"],
+            reader["risk"],
+            "",
+            "**What to check next**",
+            *[f"- {point}" for point in reader["checks"]],
+            "",
+        ]
     lines: list[str] = [
         f"# ATLAS-AI Research Brief — {sym}",
         "",
+        *intro,
         f"> **{brief.get('headline') or sym}**",
         "",
         "## At a Glance (Exact Price Levels & Guardrails)",

@@ -15,6 +15,8 @@ import math
 from pathlib import Path
 import re
 from typing import Any
+
+from .reader import stock_summary, warning_text
 import urllib.parse
 
 BLOCKED_SUFFIXES = frozenset({".png", ".jpg", ".jpeg", ".svg", ".pdf"})
@@ -668,8 +670,9 @@ def _render_price_ruler_html(data: dict[str, Any]) -> str:
         if val is None:
             continue
         pct = max(2.0, min(98.0, ((val - lo) / span) * 100.0))
+        edge = "near-left" if pct < 33 else "near-right" if pct > 67 else ""
         pins.append(
-            f'<div class="ruler-pin {kind}" style="left:{pct:.2f}%" '
+            f'<div class="ruler-pin {kind} {edge}" style="left:{pct:.2f}%" '
             f'tabindex="0" title="{_esc(label)} ({_esc(tech)}): {_esc(_fmt_inr(val))} — {_esc(tip)}">'
             f'<span class="pin-dot"></span>'
             f'<span class="pin-tip">{_esc(label)} · {_esc(_fmt_inr(val))}</span>'
@@ -834,6 +837,8 @@ def render_fast_dashboard(report: dict[str, Any]) -> str:
     if not isinstance(report, Mapping):
         raise ValueError("report must be a mapping")
     data = _normalize_report(report)
+    reading = stock_summary(report)
+    steps = "".join(f"<li>{_esc(step)}</li>" for step in reading["checks"])
     sym = data["symbol"]
     mode_label = data["mode"].upper()
     total_ms = _finite_float(data["timings_ms"].get("total_ms"))
@@ -884,9 +889,9 @@ def render_fast_dashboard(report: dict[str, Any]) -> str:
         if r not in " ".join(a["message"] for a in data["alerts"]):
             pill_items.append(f'<span class="pill warn" title="Key risk to watch">{_esc(r)}</span>')
     for w in jg["warnings"]:
-        pill_items.append(f'<span class="pill warn" title="Judge quality warning">{_esc(w)}</span>')
+        pill_items.append(f'<span class="pill warn" title="Judge quality warning">{_esc(warning_text(w))}</span>')
     pills_html = (
-        f'<div class="pill-row">{"".join(pill_items[:12])}</div>'
+        f'<div class="pill-row">{"".join(pill_items)}</div>'
         if pill_items
         else '<div class="pill-row"><span class="pill good">No active alert triggers on this snapshot</span></div>'
     )
@@ -1369,6 +1374,11 @@ def render_fast_dashboard(report: dict[str, Any]) -> str:
   .kpi-label .muted {{ font-weight: 400; font-size: 11px; }}
   .kpi-val {{ font-size: 16px; font-weight: 800; margin-top: 3px; }}
   .kpi-sub {{ font-size: 11px; color: var(--muted); margin-top: 2px; }}
+  #sec-summary summary {{ cursor:pointer; font-weight:600; padding:14px 0; }}
+  #sec-summary ol {{ margin:6px 0 14px; padding-left:22px; }}
+  #sec-summary p, #sec-summary li {{ line-height:1.6; }}
+  #sec-summary .read-title {{ margin:4px 0; font-size:clamp(22px,3vw,28px); }}
+  #sec-summary .pill-row .pill {{ white-space:normal; overflow-wrap:anywhere; }}
   .sec-head {{
     display: flex;
     justify-content: space-between;
@@ -1430,8 +1440,8 @@ def render_fast_dashboard(report: dict[str, Any]) -> str:
     transition: opacity 0.12s;
   }}
   .ruler-pin:hover .pin-tip, .ruler-pin:focus .pin-tip {{ opacity: 1; }}
-  .ruler-pin.lo .pin-tip {{ left: 0; transform: none; }}
-  .ruler-pin.hi .pin-tip {{ left: auto; right: 0; transform: none; }}
+  .ruler-pin.near-left .pin-tip {{ left: 0; transform: none; }}
+  .ruler-pin.near-right .pin-tip {{ left: auto; right: 0; transform: none; }}
   .ruler-legend {{
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
@@ -1901,12 +1911,17 @@ def render_fast_dashboard(report: dict[str, Any]) -> str:
   {jump_nav_html}
 
   <section class="card" id="sec-summary">
-    <div class="sec-head">
-      <div>
-        <h2>At a Glance <span class="muted h2-sub">(Investor View &amp; Safety Check)</span></h2>
-        <p class="sub">{_esc(headline)}</p>
-      </div>
-    </div>
+    <div class="muted small">ATLAS Reader · At a Glance</div>
+    <h2 class="read-title">{_esc(reading["headline"])}</h2>
+    <p>{_esc(reading["price"])}</p>
+    <p><strong>Risk to check</strong> · {_esc(reading["risk"])}</p>
+    <strong>What to do next</strong>
+    <ol>{steps}</ol>
+    <div>Safety review <span class="pill {j_tone}">{_esc(jg["verdict"].replace("_"," ").title())}</span> <strong>{_esc(jg["final_action"])}</strong></div>
+    {pills_html}
+    <details>
+      <summary>See the numbers and safety checks</summary>
+      <p class="sub">{_esc(headline)}</p>
     <div class="glance-grid">
       <div class="story-box">
         <h3>What Matters Most to You <span class="muted small">(Investor View)</span></h3>
@@ -1930,15 +1945,15 @@ def render_fast_dashboard(report: dict[str, Any]) -> str:
         </div>
       </div>
     </div>
-    {pills_html}
     <div class="kpi-grid">{kpi_html}</div>
+    </details>
   </section>
 
   <section class="card" id="sec-price-map">
     <div class="sec-head">
       <div>
         <h2>Where Is the Price Right Now? <span class="muted h2-sub">(Price Map &amp; 90-Day Trail)</span></h2>
-        <p class="sub">Compares today's close against its 20-day Price Floor (S1), Price Ceiling (R1), and 1-year range.</p>
+        <p class="sub">Compare the last close with the previous 20 sessions and the past year where available.</p>
       </div>
       <span class="pill neutral" title="Excludes latest bar when calculating 20-day Floor and Ceiling">Completed Daily Bars</span>
     </div>

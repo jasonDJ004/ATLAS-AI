@@ -575,8 +575,9 @@ def test_barebones_report_and_invalid_inputs() -> None:
         render_research_markdown(["not-a-dict"])  # type: ignore[arg-type]
 
 
-def test_module_is_pure_stdlib_only() -> None:
-    source = (ROOT / "engine" / "research_brief.py").read_text(encoding="utf-8")
+@pytest.mark.parametrize("module", ["research_brief.py", "reader.py"])
+def test_module_is_pure_stdlib_only(module) -> None:
+    source = (ROOT / "engine" / module).read_text(encoding="utf-8")
     tree = ast.parse(source)
     allowed = {"__future__", "decimal", "json", "math", "pathlib", "typing"}
     imported: set[str] = set()
@@ -584,5 +585,7 @@ def test_module_is_pure_stdlib_only() -> None:
         if isinstance(node, ast.Import):
             imported.update(alias.name.split(".")[0] for alias in node.names)
         elif isinstance(node, ast.ImportFrom) and node.module:
+            if module == "research_brief.py" and node.level == 1 and node.module == "reader":
+                continue  # Checked separately above.
             imported.add(node.module.split(".")[0])
     assert imported <= allowed, f"Unexpected non-stdlib imports: {imported - allowed}"

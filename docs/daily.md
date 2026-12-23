@@ -2,6 +2,12 @@
 
 Ask **“Atlas, give me my daily brief.”** ATLAS starts with portfolio gains, losses and risk. It follows with alerts for your holdings and watchlist, the biggest market moves, unusual volume and events you saved. The brief is read-only and runs on demand.
 
+## Read the first screen
+
+Reader compares the same number of shares at two closing prices. If one holding added ₹300 and another fell by ₹100, the portfolio rose by ₹200. Trades, cash, fees and dividends are excluded. **Since purchase** compares the latest value with your recorded cost.
+
+Read **Alerts** to see which price crossed a limit or how trading volume compared with the previous 20 sessions. The **If the market falls** slider shows a hypothetical loss. Missing prices appear as gaps. With the portfolio turned off, Reader summarizes the market instead.
+
 ## Start locally
 
 Follow the [setup guide](../RUNBOOK.md#developer-setup) and [import NSE EQ history](market-data.md) from an authorized source. For example, in the activated Python environment, run

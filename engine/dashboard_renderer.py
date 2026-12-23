@@ -23,6 +23,8 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
+from .reader import stock_summary
+
 _FORBIDDEN_SUFFIXES = frozenset({".png", ".jpg", ".jpeg", ".svg", ".pdf", ".webp", ".gif"})
 
 _SCORECARD_ORDER: tuple[tuple[str, str, str], ...] = (
@@ -226,13 +228,16 @@ def _render_header(
         else report.get("live_ref_price")
     )
     observed = prov.get("observed_at") or report.get("as_of_ist") or "Unknown timestamp"
+    observed_label = str(observed)
+    if observed_label[10:11] == "T" and observed_label.endswith("+05:30"):
+        observed_label = observed_label[:19].replace("T", " ") + " IST"
     completed_date = prov.get("completed_date") or report.get("completed_date") or ""
-    delayed = bool(prov.get("delayed", True))
-    verified = bool(prov.get("verified", False))
+    delayed = bool(prov.get("delayed", report.get("delayed", True)))
+    verified = bool(prov.get("verified", report.get("verified", False)))
     provider = str(prov.get("provider") or report.get("provider") or "public source")
 
     regime = _as_dict(report.get("regime"))
-    mood_label = str(regime.get("label") or regime.get("mood") or "Mood Unavailable")
+    mood_label = str(regime.get("plain_label") or regime.get("label") or regime.get("mood") or "Mood Unavailable")
     mood_cls = _status_class(
         "good"
         if "bull" in mood_label.lower() and "calm" in mood_label.lower()
@@ -245,21 +250,21 @@ def _render_header(
         else "neutral"
     )
 
-    freshness_text = "Broker-Verified" if verified and not delayed else "Delayed / Public Ref"
-    freshness_cls = "good" if verified and not delayed else "caution"
+    stale = prov.get("stale") or report.get("stale")
+    freshness_text = "Outdated price" if stale else "Broker-Verified" if verified and not delayed else "Delayed or unverified"
+    freshness_cls = "good" if verified and not delayed and not stale else "caution"
 
     close_sub = f"Close date: {completed_date}" if completed_date else "Completed daily close"
     live_block = ""
     if _to_float(live_ref) is not None:
         live_block = (
             f'<div class="price-box" title="Indicative delayed/live reference quote — verify in broker app">'
-            f'<div class="price-kicker">Latest Ref Quote</div>'
+            f'<div class="price-kicker">Indicative price</div>'
             f'<div class="price-value">{_esc(_fmt_inr(live_ref))}</div>'
             f'<div class="price-sub">{_esc(freshness_text)}</div>'
             f"</div>"
         )
 
-    sim_nav = '<a href="#simulations">Sim Lab</a>' if _has_simulations(dossier) else ""
     return f"""
 <header class="top-header" id="top">
   <div class="header-main">
@@ -272,7 +277,7 @@ def _render_header(
         {_render_chip(freshness_text, freshness_cls, f"Data source: {provider}")}
       </div>
       <div class="meta-line">
-        <span>Observed (IST): <strong>{_esc(observed)}</strong></span>
+        <span title="{_esc(observed)}">Price checked · <strong>{_esc(observed_label)}</strong></span>
         <span class="dot-sep">·</span>
         <span>Source: <strong>{_esc(provider)}</strong></span>
       </div>
@@ -280,7 +285,7 @@ def _render_header(
     <div class="header-right">
       <div class="price-strip">
         <div class="price-box price-primary" title="Last completed daily closing price">
-          <div class="price-kicker">Completed Close</div>
+          <div class="price-kicker">Closing price</div>
           <div class="price-value">{_esc(_fmt_inr(completed_close))}</div>
           <div class="price-sub">{_esc(close_sub)}</div>
         </div>
@@ -292,20 +297,44 @@ def _render_header(
       </div>
     </div>
   </div>
-  <nav class="jump-nav" aria-label="Dashboard sections">
-    <a href="#decision">Decision</a>
-    <a href="#story">Two-Sided Story</a>
-    <a href="#scorecard">Scorecard</a>
-    <a href="#walkthrough">60s Guide</a>
-    <a href="#metrics">Key Numbers</a>
-    <a href="#catalysts">Catalysts</a>
-    <a href="#levels">Price Ruler</a>
-    {sim_nav}
-    <a href="#news">News</a>
-    <a href="#limits">Data Gaps</a>
-  </nav>
 </header>
 """
+
+
+def _render_reader(brief: dict[str, Any], report: dict[str, Any]) -> str:
+    reading = _as_dict(brief.get("reader")) or stock_summary(report)
+    judge = _as_dict(brief.get("judge_summary")) or _as_dict(report.get("judge"))
+    verdict = str(judge.get("verdict") or "UNSCORED")
+    action = judge.get("final_action") or judge.get("action") or "WAIT FOR DATA"
+    status = _render_chip(verdict.replace("_", " ").title(), _judge_class(verdict, None))
+    period = reading.get("period")
+    checks = "".join(f"<li>{_esc(item)}</li>" for item in _as_list(reading.get("checks")))
+    flags = _as_list(judge.get("blockers")) + _as_list(judge.get("warnings"))
+    caution = ""
+    if flags:
+        caution = '<ul class="reader-flags">' + "".join(f"<li>{_esc(flag)}</li>" for flag in flags) + "</ul>"
+    return f"""
+<section class="card reader" aria-labelledby="summary-title">
+  <div class="eyebrow">ATLAS Reader · Stock overview</div>
+  <h2 id="summary-title">{_esc(reading.get('headline'))}</h2>
+  <p class="close-note">{_esc(reading.get('price'))}</p>
+  <div class="reader-grid">
+    <div><h3>Business results{(' · ' + _esc(period)) if period else ''}</h3>
+      <p>{_esc(reading.get('business'))}</p></div>
+    <div><h3>Risk to check</h3><p>{_esc(reading.get('risk'))}</p></div>
+    <div><h3>What to do next</h3><ol>{checks}</ol></div>
+  </div>
+  <div class="review-line">Safety review {status} <strong>{_esc(action)}</strong></div>
+  {caution}
+</section>
+<div class="explore"><h2>Explore the research</h2>
+  <button type="button" id="all-details" class="btn">Show all details</button>
+</div>
+"""
+
+
+def _chapter(label: str, *sections: str) -> str:
+    return f'<details class="chapter"><summary>{_esc(label)}</summary>' + "".join(sections) + "</details>"
 
 
 def _render_decision_section(
@@ -352,7 +381,7 @@ def _render_decision_section(
   <div class="section-head">
     <div>
       <h2>Decision Headline &amp; Readiness Check</h2>
-      <p class="sub">Plain-English bottom line paired with the independent safety check <span class="tech-tag" title="ATLAS Judge independent decision gate">(JUDGE Gate 0–100)</span></p>
+      <p class="sub">The score measures the quality of the evidence. It cannot predict the chance of a gain. <span class="tech-tag" title="ATLAS Judge independent decision gate">(JUDGE Gate 0–100)</span></p>
     </div>
     <div class="action-badge pill-{_esc(cls)}" title="Research action label — never an automatic trade order">{_esc(action)}</div>
   </div>
@@ -786,11 +815,6 @@ def _render_catalysts_and_levels(brief: dict[str, Any], watch: dict[str, Any]) -
 """
 
 
-def _has_simulations(dossier: dict[str, Any]) -> bool:
-    sims = _as_dict(dossier.get("simulations"))
-    return any(_as_dict(sims.get(k)) for k in ("regime_replay", "sip_vs_lumpsum", "risk_cone", "recovery"))
-
-
 def _render_simulations_section(dossier: dict[str, Any]) -> str:
     sims = _as_dict(dossier.get("simulations"))
     regime_sim = _as_dict(sims.get("regime_replay"))
@@ -1138,11 +1162,8 @@ body {
   background: var(--bg-elev);
   border: 1px solid var(--border);
   border-radius: 14px;
-  padding: 16px 20px 0;
+  padding: 16px 20px;
   box-shadow: var(--shadow);
-  position: sticky;
-  top: 8px;
-  z-index: 40;
 }
 .header-main {
   display: flex;
@@ -1222,28 +1243,13 @@ body {
   color: #06131f;
   border-color: var(--accent);
 }
-.jump-nav {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  margin-top: 12px;
-  padding: 9px 0 11px;
-  border-top: 1px solid var(--border);
-  font-size: 12px;
-}
-.jump-nav a {
-  color: var(--muted);
-  text-decoration: none;
-  font-weight: 600;
-}
-.jump-nav a:hover { color: var(--accent); }
 .card {
   background: var(--bg-elev);
   border: 1px solid var(--border);
   border-radius: 14px;
   padding: 18px 20px;
   box-shadow: var(--shadow);
-  scroll-margin-top: 150px;
+  scroll-margin-top: 12px;
 }
 .section-head {
   display: flex;
@@ -1622,7 +1628,35 @@ a.news-title:hover { color: var(--accent); text-decoration: underline; }
   .score-row { grid-template-columns: 1fr; gap: 8px; }
   .score-num { text-align: left; }
   .levels-kv { grid-template-columns: repeat(2, 1fr); }
-  .top-header { position: static; }
+}
+.pill-row .pill { white-space:normal; overflow-wrap:anywhere; }
+
+.container > *, .header-main > *, .reader-grid > * { min-width:0; overflow-wrap:anywhere; }
+.reader h2 { font-size:clamp(22px,3vw,30px); line-height:1.24; margin:6px 0; }
+.reader p, .reader ol, .reader-flags { margin:0; line-height:1.6; font-size:15px; }
+.reader .close-note { font-size:16px; }
+.reader h3 { font-size:16px; margin:0 0 6px; color:var(--accent); }
+.reader ol, .reader-flags { padding-left:20px; }
+.reader-grid { display:grid; grid-template-columns:1fr 1fr 1.2fr; gap:24px; padding:20px 0; margin:18px 0; border-block:1px solid var(--border); }
+.review-line, .explore { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+.reader-flags { margin-top:10px; font-size:14px; }
+.reader-flags li::marker { color:var(--caution); }
+.explore { justify-content:space-between; }
+.explore h2 { margin:0; font-size:18px; }
+.chapter { border:1px solid var(--border); border-radius:12px; background:var(--bg-elev); }
+.chapter + .chapter { margin-top:-9px; }
+.chapter > summary { padding:15px 18px; font-size:16px; font-weight:600; cursor:pointer; }
+.chapter > summary::marker { color:var(--accent); }
+.chapter > summary:hover { color:var(--accent); }
+.chapter[open] > summary { border-bottom:1px solid var(--border); }
+.chapter > section { margin:12px; }
+@media(max-width:760px){
+  .reader-grid { grid-template-columns:1fr; gap:14px; }
+  .container { padding:10px; gap:14px; }
+  .top-header, .reader { padding:14px; }
+  .price-box { min-width:0; padding:7px; }
+  .price-strip { gap:6px; }
+  .chapter > section { margin:5px; }
 }
 """
 
@@ -1655,9 +1689,15 @@ _JS = r"""
   var saveBtn = document.getElementById("btn-save-html");
   if (saveBtn) {
     saveBtn.addEventListener("click", function() {
-      var serializer = new XMLSerializer();
-      var serialized = serializer.serializeToString(document);
-      var out = serialized.slice(0, 2).toLowerCase() === "<!" ? serialized : "<!doctype html>\n" + serialized;
+      // XML escapes JS operators and CSS selectors. Keep raw-text elements
+      // intact while preserving escaping everywhere else in the saved HTML.
+      var serialized = new XMLSerializer().serializeToString(document.documentElement);
+      var raw = document.querySelectorAll("style, script");
+      var index = 0;
+      var out = "<!doctype html>\n" + serialized.replace(
+        /(<(style|script)\b[^>]*>)[\s\S]*?(<\/\2>)/gi,
+        function(_, start, tag, end) { return start + raw[index++].textContent + end; }
+      );
       var blob = new Blob([out], { type: "text/html;charset=utf-8" });
       var url = URL.createObjectURL(blob);
       var a = document.createElement("a");
@@ -2050,6 +2090,29 @@ _JS = r"""
     drawRegime();
     drawCone();
   }
+  var chapters = Array.from(document.querySelectorAll("details.chapter"));
+  var expand = document.getElementById("all-details");
+  function allOpen() { return chapters.every(function(item) { return item.open; }); }
+  chapters.forEach(function(item) {
+    item.addEventListener("toggle", function() {
+      expand.textContent = allOpen() ? "Collapse all" : "Show all details";
+      if (item.open && item.querySelector("canvas")) drawAllCharts();
+    });
+  });
+  expand.addEventListener("click", function() {
+    var open = !allOpen();
+    chapters.forEach(function(item) { item.open = open; });
+  });
+  function openTarget() {
+    var target = document.getElementById(location.hash.slice(1));
+    var parent = target && target.closest("details.chapter");
+    if (parent && !parent.open) {
+      parent.open = true;
+      target.scrollIntoView();
+    }
+  }
+  window.addEventListener("hashchange", openTarget);
+  openTarget();
   window.addEventListener("resize", drawAllCharts);
   drawAllCharts();
 })();
@@ -2070,14 +2133,14 @@ def render_research_dashboard(dossier: dict[str, Any]) -> str:
 
     parts = [
         _render_header(d, report, brief, watch, prov),
-        _render_decision_section(brief, report, watch),
-        _render_story_section(brief),
-        _render_scorecard_section(brief),
-        _render_walkthrough_section(d),
-        _render_metrics_section(d),
-        _render_catalysts_and_levels(brief, watch),
-        _render_simulations_section(d),
-        _render_news_section(report),
+        _render_reader(brief, report),
+        _chapter("Why did ATLAS reach this view?", _render_decision_section(brief, report, watch),
+                 _render_story_section(brief)),
+        _chapter("How healthy is the business?", _render_scorecard_section(brief),
+                 _render_walkthrough_section(d), _render_metrics_section(d)),
+        _chapter("What could move the price?", _render_catalysts_and_levels(brief, watch)),
+        _chapter("What could I gain or lose?", _render_simulations_section(d)),
+        _chapter("What’s in the news?", _render_news_section(report)),
         _render_footer(d, prov, report),
     ]
 
