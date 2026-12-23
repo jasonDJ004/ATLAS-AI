@@ -8,16 +8,16 @@ or exports static images/PDFs. Uses strictly completed daily bars for prior
 from __future__ import annotations
 
 import argparse
-from collections import OrderedDict
+from collections.abc import Hashable
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 import json
 import math
 from pathlib import Path
-import threading
 import time
 from typing import Any, Callable
+import weakref
 
 import numpy as np
 
@@ -30,75 +30,12 @@ from .equity_stress import (
     stock_stress_matrix,
     strategy_stress_backtest,
 )
+from .fast_cache import GLOBAL_CACHE, FastTTLCache, cached_call
 from .judge import assess_decision
 from .market_router import fetch_ohlcv, fetch_quote, normalize_symbol, provider_status
 from .native_stats import technical_metrics
 from .news_feed import fetch_company_news
 from .regime import classify_regime, fetch_india_macro_snapshot
-
-try:
-    from .fast_cache import GLOBAL_CACHE, FastTTLCache
-except ImportError:  # pragma: no cover - fallback if fast_cache is unavailable
-
-    class FastTTLCache:  # type: ignore[no-redef]
-        """Minimal thread-safe TTL+LRU fallback matching engine.fast_cache."""
-
-        def __init__(self, max_entries: int = 512, default_ttl_s: float = 60.0) -> None:
-            self._max_entries = max(1, int(max_entries))
-            self._default_ttl_s = max(0.0, float(default_ttl_s))
-            self._lock = threading.RLock()
-            self._store: OrderedDict[str, tuple[float, float, Any]] = OrderedDict()
-            self._hits = 0
-            self._misses = 0
-            self._stale_hits = 0
-            self._evictions = 0
-
-        def get(self, key: str, *, allow_stale_s: float = 0.0) -> Any | None:
-            now = time.monotonic()
-            with self._lock:
-                entry = self._store.get(key)
-                if entry is None:
-                    self._misses += 1
-                    return None
-                expires_at, _created_at, value = entry
-                if now <= expires_at:
-                    self._store.move_to_end(key)
-                    self._hits += 1
-                    return value
-                if allow_stale_s > 0.0 and now <= expires_at + allow_stale_s:
-                    self._store.move_to_end(key)
-                    self._stale_hits += 1
-                    return value
-                self._store.pop(key, None)
-                self._misses += 1
-                return None
-
-        def set(self, key: str, value: Any, ttl_s: float | None = None) -> None:
-            ttl = self._default_ttl_s if ttl_s is None else max(0.0, float(ttl_s))
-            now = time.monotonic()
-            with self._lock:
-                if key in self._store:
-                    self._store.move_to_end(key)
-                self._store[key] = (now + ttl, now, value)
-                while len(self._store) > self._max_entries:
-                    self._store.popitem(last=False)
-                    self._evictions += 1
-
-        def stats(self) -> dict[str, Any]:
-            with self._lock:
-                total = self._hits + self._stale_hits + self._misses
-                rate = ((self._hits + self._stale_hits) / total * 100.0) if total else 0.0
-                return {
-                    "entries": len(self._store),
-                    "max_entries": self._max_entries,
-                    "hits": self._hits,
-                    "misses": self._misses,
-                    "stale_hits": self._stale_hits,
-                    "evictions": self._evictions,
-                    "hit_rate_pct": round(rate, 2),
-                }
-
-    GLOBAL_CACHE = FastTTLCache()
 
 IST = timezone(timedelta(hours=5, minutes=30))
 VALID_MODES = frozenset({"quick", "standard", "deep"})
@@ -499,9 +436,23 @@ def _empty_provider_status() -> dict[str, Any]:
     return {"providers": [], "configured_count": 0, "note": "Provider status unavailable."}
 
 
+def _provider_key(key: str, provider: Any) -> Hashable:
+    """Never mix an injected data source with a public feed or another provider."""
+    if provider is None:
+        return key
+    try:
+        # A weak reference guards against id reuse without keeping a provider
+        # (potentially a client bound to an account) alive in the global cache.
+        ref = weakref.ref(provider)
+        hash(ref)
+    except TypeError:
+        return object()  # Unshareable provider. Never reuse another caller's data.
+    return key, id(provider), ref
+
+
 def _fetch_with_cache(
     cache: Any,
-    key: str,
+    key: Hashable,
     fn: Callable[[], Any],
     *,
     ttl_s: float,
@@ -512,17 +463,19 @@ def _fetch_with_cache(
     Returns `(value, elapsed_ms, cache_hit, used_stale_fallback, error_str)`.
     """
     t0 = time.perf_counter()
-    if use_cache and cache is not None:
-        hit = cache.get(key, allow_stale_s=0.0)
-        if hit is not None:
-            return hit, round((time.perf_counter() - t0) * 1000.0, 2), True, False, None
+
+    def load():
+        value = fn()
+        if value is None:
+            raise ValueError("Provider returned no data")
+        return value
 
     try:
-        val = fn()
-        elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
-        if val is not None and use_cache and cache is not None:
-            cache.set(key, val, ttl_s=ttl_s)
-        return val, elapsed_ms, False, False, None
+        if use_cache and cache is not None:
+            value, meta = cached_call(key, load, ttl_s=ttl_s, cache=cache)
+            return value, round(meta["elapsed_ms"], 2), meta["cache_hit"], False, None
+        value = load()
+        return value, round((time.perf_counter() - t0) * 1000.0, 2), False, False, None
     except Exception as exc:
         err = f"{type(exc).__name__}: {exc}"
         if use_cache and cache is not None:
@@ -545,6 +498,7 @@ def _build_plain_summary(
     corp_guard: dict[str, Any],
     judge_info: dict[str, Any],
     delayed: bool,
+    verified: bool,
     provider: str,
     observed_at: str | None,
     stale_reason: str | None,
@@ -612,15 +566,18 @@ def _build_plain_summary(
         lead_issue = f" Note: {judge_info['warnings'][0]}"
     judge_line = f"Judge: {verdict} ({score}/100) · Action: {action} · Confidence: {conf_pct}%.{lead_issue}"
 
-    src_label = f"{provider} ({'delayed / unverified' if delayed else 'verified'})"
+    status = "verified" if verified and not delayed else "delayed / unverified"
+    src_label = f"{provider} ({status})"
     obs_txt = observed_at or "unknown time"
     stale_txt = f" STALE ({stale_reason})." if stale_reason else ""
-    intraday_txt = f" Live/intraday reference ₹{intraday_ref:,.2f} kept separate from completed daily bar." if intraday_ref is not None else ""
+    intraday_txt = f" Indicative price ₹{intraday_ref:,.2f} kept separate from completed daily bar." if intraday_ref is not None else ""
     delay_note = f"Source: {src_label} · Observed: {obs_txt} · Completed bar: {completed_date or 'none'}.{intraday_txt}{stale_txt} Research only — not trade advice."
 
     top_risks: list[str] = []
-    if stale_reason:
-        top_risks.append(f"Stale or missing price timestamp ({stale_reason}) — wait for fresh data.")
+    if stale_reason and stale_reason.startswith("expired_cache_"):
+        top_risks.append("The price refresh failed. Wait for updated prices before relying on this report.")
+    elif stale_reason:
+        top_risks.append(f"Stale or missing price data ({stale_reason}) — wait for fresh data.")
     if corp_guard.get("suspect_corporate_action"):
         top_risks.append("Possible unadjusted split/bonus cliff in daily price history.")
     for al in alerts_list:
@@ -697,8 +654,6 @@ def analyze_fast(
 
     exchange, bare = normalize_symbol(symbol)
     norm_sym = f"{exchange}:{bare}"
-    now_ist = datetime.now(timezone.utc).astimezone(IST)
-    today_ist = now_ist.date().isoformat()
     active_cache = GLOBAL_CACHE if cache is None else cache
     overrides = fetcher_overrides or {}
     workers = max(1, int(max_workers))
@@ -736,12 +691,15 @@ def analyze_fast(
         tasks["filings"] = (f"fast:filings:{norm_sym}", lambda: filings_fn(norm_sym), _TTL_FILINGS_S)
 
     results: dict[str, Any] = {}
-    pending: dict[str, tuple[str, Callable[[], Any], float]] = {}
+    pending: dict[str, tuple[Hashable, Callable[[], Any], float]] = {}
+    stale_sources: list[str] = []
 
-    for name, (key, fn, ttl_s) in tasks.items():
-        if use_cache and active_cache is not None:
+    for name, (base_key, fn, ttl_s) in tasks.items():
+        key: Hashable = base_key
+        if use_cache and isinstance(active_cache, FastTTLCache):
+            key = _provider_key(base_key, overrides.get(name))
             t0 = time.perf_counter()
-            cached_val = active_cache.get(key, allow_stale_s=0.0)
+            cached_val = active_cache.probe_fresh(key)
             if cached_val is not None:
                 results[name] = cached_val
                 timings_ms[f"{name}_ms"] = round((time.perf_counter() - t0) * 1000.0, 2)
@@ -767,6 +725,8 @@ def analyze_fast(
                 results[name] = val
                 timings_ms[f"{name}_ms"] = elapsed_ms
                 cache_hits[name] = was_hit
+                if used_stale:
+                    stale_sources.append(name)
                 if err:
                     suffix = " (used stale cached fallback)" if used_stale else ""
                     errors.append(f"{name}: {err}{suffix}")
@@ -796,6 +756,8 @@ def analyze_fast(
 
     # ---------- Quant / Completed Bars Stage ----------
     t_quant = time.perf_counter()
+    now_ist = datetime.now(timezone.utc).astimezone(IST)
+    today_ist = now_ist.date().isoformat()
     raw_bars = ohlcv_payload.get("bars") if ohlcv_payload else []
     completed_bars, intraday_bar = _clean_bars(raw_bars, today_ist=today_ist)
     bars_completed = len(completed_bars)
@@ -835,6 +797,19 @@ def analyze_fast(
         now_ist=now_ist,
         explicit_stale=explicit_stale,
     )
+
+    # A recent upstream timestamp does not make an expired fallback fresh.
+    # Keep it available for context, but block decisions until a refresh succeeds.
+    stale_prices = [name for name in stale_sources if name in ("quote", "ohlcv")]
+    if stale_prices:
+        is_stale = True
+        stale_reason = "expired_cache_" + "_".join(stale_prices)
+    elif quote_price is None and intraday_bar is None:
+        # A history timestamp cannot replace a missing current quote.
+        is_stale = True
+        stale_reason = stale_reason or "missing_quote"
+    if is_stale:
+        verified = False
 
     # Sparkline (last 90 completed daily bars)
     spark = [
@@ -987,7 +962,10 @@ def analyze_fast(
     if is_stale and stale_reason:
         stale_flags.append(stale_reason)
 
-    oracle_gaps: list[str] = []
+    oracle_gaps = [
+        f"Refresh failed for {name}. Showing an expired snapshot."
+        for name in stale_sources
+    ]
     sentinel_gaps: list[str] = []
     if bars_completed < 21:
         oracle_gaps.append(
@@ -1204,6 +1182,7 @@ def analyze_fast(
         corp_guard=corp_guard,
         judge_info=judge_info,
         delayed=delayed,
+        verified=verified,
         provider=provider,
         observed_at=observed_at,
         stale_reason=stale_reason,
@@ -1248,6 +1227,7 @@ def analyze_fast(
         "plain_summary": plain_summary,
         "timings_ms": timings_ms,
         "cache_hits": cache_hits,
+        "stale_sources": stale_sources,
         "cache_stats": cache_stats,
         "provider_status": prov_status,
         "errors": errors,
@@ -1256,7 +1236,7 @@ def analyze_fast(
             "observed_at": str(quote_payload.get("observed_at") or "").strip() if quote_payload else None,
             "provider": str(quote_payload.get("provider") or "none") if quote_payload else "none",
             "delayed": bool(quote_payload.get("delayed", True)) if quote_payload else True,
-            "verified": bool(quote_payload.get("verified", False)) if quote_payload else False,
+            "verified": bool(quote_price is not None and verified),
             "stale": is_stale,
             "age_hours": age_hours,
         },

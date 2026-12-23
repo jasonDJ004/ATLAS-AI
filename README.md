@@ -72,9 +72,15 @@ python -m engine.market_data init
 2. [Add your holdings](docs/daily.md#start-locally) to `data/portfolio.csv` with the symbol, quantity, average cost and sector. Skip this step for a market-only brief.
 3. Ask **“Atlas, give me my daily brief”** or run `python -m engine.daily`. To check a watchlist without reading holdings, run `python -m engine.daily --watch INFY TCS --no-portfolio`.
 
-The brief compares the latest two stored closing prices using your current share quantities. **Last move** estimates the change between those closes. **Unrealized gain or loss** compares the latest value with what you paid. Trades, dividends and missing dates can make your actual account return different.
+The brief compares the latest two stored closing prices using your current share quantities. **Since the previous close** estimates the change between those closes. **Since purchase** compares the latest value with what you paid. Trades, dividends and missing dates can make your actual account return different.
 
 [Set watchlist alerts](docs/daily.md#personalize-the-brief) for price moves, unusual volume or a price crossing your chosen level. ATLAS checks alerts when you open or refresh the brief.
+
+### What happens when I refresh?
+
+Daily checks the local price archive on each refresh. It can reuse market calculations for up to a minute while the archive stays unchanged. It reads your holdings and watchlist again and rechecks alerts with your current settings.
+
+When several people request the same stock from the same source at once, the fast research engine can share that fetch. It calculates each portfolio’s risk separately. If prices fail to refresh, ATLAS labels expired data and waits for fresh prices before making a decision.
 
 ## Learn from past market events
 

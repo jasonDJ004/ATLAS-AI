@@ -252,3 +252,64 @@ def test_daily_reader_and_alerts(sample):
     public = daily.brief(*sample, include_portfolio=False)["reader"]
     assert "1 stock rose and 1 fell" in public["headline"]
     assert "BETA" not in str(public)
+
+
+def test_reuse_market_without_reusing_profile_or_mutations(sample, monkeypatch):
+    scans = []
+    scan = daily._scan_market
+
+    def counted(*args):
+        scans.append(1)
+        return scan(*args)
+
+    monkeypatch.setattr(daily, "_scan_market", counted)
+    first = daily.brief(*sample)
+    first["breadth"]["advances"] = 99
+    first["gainers"][0]["close"] = 999
+    first["tracked"][0]["closes"][-1] = 999
+    public = daily.brief(
+        sample[0],
+        {},
+        symbols=["FLAT"],
+        include_portfolio=False,
+        volume_multiple=3,
+        limit=1,
+    )
+    assert public["portfolio"] is None and public["watchlist"] == ["NSE:FLAT"]
+    assert public["breadth"]["advances"] == 1
+    assert public["gainers"][0]["close"] == 110
+    assert public["unusual"] == [] and public["alerts"] == []
+    # A change to the private CSV must be visible immediately.
+    book = sample[1]["portfolio_file"]
+    with open(book, "w") as f:
+        f.write("symbol,quantity,average,sector\nALPHA,1,100,Tech\n")
+    changed = daily.brief(*sample)
+    assert changed["tracked"][0]["closes"][-1] == 110
+    assert changed["portfolio"]["value"] == 110 and changed["unusual"]
+    assert len(scans) == 1
+
+
+@pytest.mark.parametrize("mode", ["DELETE", "WAL"])
+def test_market_reloads_after_correction(sample, mode):
+    with sqlite3.connect(sample[0]) as db:
+        db.execute(f"PRAGMA journal_mode={mode}")
+        assert daily.brief(*sample)["portfolio"]["value"] == 420
+        db.execute(
+            "UPDATE prices SET close=111 WHERE symbol='NSE:ALPHA' AND day=(SELECT max(day) FROM sessions)"
+        )
+        db.commit()
+        updated = daily.brief(*sample)
+        assert updated["portfolio"]["value"] == 423
+        assert updated["tracked"][0]["closes"][-1] == 111
+        db.execute("DELETE FROM sessions WHERE day=(SELECT max(day) FROM sessions)")
+        db.commit()
+        assert daily.brief(*sample)["portfolio"]["value"] == 400
+
+
+def test_market_cache_isolated_by_archive(sample, tmp_path):
+    other = tmp_path / "other.sqlite"
+    with sqlite3.connect(sample[0]) as original, sqlite3.connect(other) as copy:
+        original.backup(copy)
+        copy.execute("UPDATE prices SET close=102 WHERE symbol='NSE:ALPHA'")
+    assert daily.brief(*sample)["portfolio"]["value"] == 420
+    assert daily.brief(other, sample[1])["portfolio"]["value"] == 396

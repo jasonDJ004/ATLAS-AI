@@ -425,3 +425,89 @@ def test_cli_json_and_html_export(tmp_path: Path, capsys: pytest.CaptureFixture[
 def test_invalid_mode_raises() -> None:
     with pytest.raises(ValueError, match="Unsupported mode"):
         fp.analyze_fast("NSE:ACME", mode="turbo", use_cache=False, fetcher_overrides=_make_overrides())
+
+
+def test_concurrent_scans_share_only_source_data():
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+    from unittest.mock import Mock
+
+    cache = FastTTLCache()
+    providers = {name: Mock(wraps=fn) for name, fn in _make_overrides(delay_s=0.05).items()}
+    start = Barrier(6)
+
+    def scan(index):
+        start.wait(timeout=10)
+        return fp.analyze_fast("NSE:BURST", cache=cache, fetcher_overrides=providers, position_value=1000 + index)
+
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        results = list(pool.map(scan, range(6)))
+    for name in ("ohlcv", "quote", "regime", "news", "filings"):
+        assert providers[name].call_count == 1
+        assert sum(not report["cache_hits"][name] for report in results) == 1
+    assert cache.stats()["misses"] == 5
+    assert cache.stats()["hits"] == 25
+    for i, report in enumerate(results):
+        assert report["sentinel"]["exposure"]["position_value_inr"] == 1000 + i
+
+
+def test_provider_identity_and_explicit_bypass():
+    cache = FastTTLCache()
+    original = _make_overrides(quote_price=106)
+    changed = dict(original, quote=_make_overrides(quote_price=104)["quote"])
+
+    def run(providers, use_cache=True):
+        return fp.analyze_fast("NSE:PROVIDER", cache=cache, fetcher_overrides=providers, use_cache=use_cache)
+
+    assert run(original)["quote"]["price"] == 106
+    second = run(changed)
+    assert second["quote"]["price"] == 104
+    assert not second["cache_hits"]["quote"] and second["cache_hits"]["news"]
+    assert run(original)["quote"]["price"] == 106
+    assert not any(run(original, use_cache=False)["cache_hits"].values())
+
+
+@pytest.mark.parametrize("source", ["ohlcv", "quote", "news"])
+def test_expired_cache_recovery_and_safety(source, monkeypatch):
+    from types import SimpleNamespace
+    from engine import fast_cache, fast_dashboard
+
+    clock = 10.0
+    monkeypatch.setattr(fast_cache, "time", SimpleNamespace(monotonic=lambda: clock, perf_counter=time.perf_counter))
+    cache = FastTTLCache()
+    providers = _make_overrides()
+    fetch = providers[source]
+    offline = False
+
+    def flaky(symbol):
+        if offline:
+            raise RuntimeError("test outage")
+        return fetch(symbol)
+
+    providers[source] = flaky
+
+    def run():
+        return fp.analyze_fast("NSE:RETRY", cache=cache, fetcher_overrides=providers)
+
+    assert not run()["stale"]
+    offline = True
+    clock += 301
+    report = run()
+    assert report["stale_sources"] == [source]
+    assert report["cache_hits"][source]
+    assert any("expired snapshot" in gap for gap in report["oracle"]["gaps"])
+    if source != "news":
+        assert report["stale"] and report["judge"]["verdict"] == "BLOCK"
+        assert report["judge"]["final_action"] == "WAIT FOR DATA"
+        assert "Outdated price" in fast_dashboard.render_fast_dashboard(report)
+    else:
+        assert not report["stale"]
+    clock += 901
+    expired = run()
+    assert not expired["cache_hits"][source] and not expired["stale_sources"]
+    if source != "news":
+        assert expired["judge"]["final_action"] == "WAIT FOR DATA"
+    offline = False
+    recovered = run()
+    assert not recovered["cache_hits"][source] and not recovered["stale"]
+    assert not recovered["stale_sources"]

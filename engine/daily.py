@@ -2,6 +2,7 @@
 
 import argparse
 from contextlib import closing
+from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 import json
 from math import isfinite
@@ -9,6 +10,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 from . import market_data
+from .fast_cache import FastTTLCache, cached_call
 from .reader import daily_summary, alert_explanation
 from .data_provider import now, verified, IST
 from .market_router import normalize_symbol
@@ -44,27 +46,98 @@ def _threshold(value):
     return value
 
 
-def _rows(path, today):
-    # Read both sessions and prices from one SQLite snapshot, including symbols
-    # that have no observation on the most recent date.
-    if not path or not checked(path).is_file():
-        return [], {}
+# Only market data is reusable. A profile's holdings, thresholds, watchlist,
+# calendar and broker quotes must be read independently for each request.
+_MARKETS = FastTTLCache(max_entries=2, default_ttl_s=60)
+_MAX_LEADERS = 20
+
+
+@dataclass(frozen=True)
+class _Market:
+    rows: dict = field(default_factory=dict)
+    closes: dict = field(default_factory=dict)
+    breadth: dict = field(
+        default_factory=lambda: dict(advances=0, declines=0, flat=0, unmatched=0)
+    )
+    gainers: list = field(default_factory=list)
+    losers: list = field(default_factory=list)
+    volume: list = field(default_factory=list)
+
+
+def _revision(path):
+    try:
+        info = path.stat()
+    except FileNotFoundError:
+        return None
+    return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
+
+
+def _market(path, today):
+    if not path:
+        return [], _Market()
+    path = checked(path)
+    if not path.is_file():
+        return [], _Market()
     with closing(market_data._reader(path)) as db:
+        # Check the archive and WAL before taking the SQLite snapshot. Include
+        # the import manifest so replacements and backfills also invalidate it.
+        revision = _revision(path), _revision(Path(str(path) + "-wal"))
         db.execute("BEGIN")
-        sessions = db.execute(
-            "SELECT day,source FROM sessions WHERE day<=? ORDER BY day DESC LIMIT 21",
-            (today.isoformat(),),
-        ).fetchall()
-        if not sessions:
-            return [], {}
-        prices = {}
-        for symbol, day, close, high, low, volume in db.execute(
-            """SELECT symbol,day,close,high,low,volume FROM prices
-               WHERE day BETWEEN ? AND ? ORDER BY day""",
-            (sessions[-1][0], sessions[0][0]),
-        ):
-            prices.setdefault(symbol, {})[day] = (close, high, low, volume)
-    return sessions, prices
+        manifest = tuple(
+            db.execute(
+                "SELECT day,source,digest,imported,count FROM sessions WHERE day<=? ORDER BY day DESC LIMIT 21",
+                (today.isoformat(),),
+            )
+        )
+        if not manifest:
+            return [], _Market()
+        sessions = [(r[0], r[1]) for r in manifest]
+        snapshot, _ = cached_call(
+            (path, revision, manifest),
+            lambda: _scan_market(db, [d for d, _ in sessions]),
+            cache=_MARKETS,
+        )
+        return sessions, snapshot
+
+
+def _scan_market(db, days):
+    prices = {}
+    for symbol, day, close, high, low, volume in db.execute(
+        """SELECT symbol,day,close,high,low,volume FROM prices
+           WHERE day BETWEEN ? AND ? ORDER BY day""",
+        (days[-1], days[0]),
+    ):
+        prices.setdefault(symbol, {})[day] = (close, high, low, volume)
+    rows = {s: _metrics(s, h, days) for s, h in prices.items() if days[0] in h}
+    # Keep only closes for trend charts, including earlier values of missing stocks.
+    closes = {
+        s: tuple(h[d][0] if d in h else None for d in reversed(days))
+        for s, h in prices.items()
+    }
+    comparable = [r for r in rows.values() if r["change_pct"] is not None]
+    up = [r for r in comparable if r["change_pct"] > 0]
+    down = [r for r in comparable if r["change_pct"] < 0]
+    volume = [r for r in comparable if r["volume_ratio"] is not None]
+    breadth = dict(
+        advances=len(up),
+        declines=len(down),
+        flat=len(comparable) - len(up) - len(down),
+        unmatched=len(rows) - len(comparable),
+    )
+
+    def leaders(group, key, direction):
+        return sorted(group, key=lambda r: (direction * r[key], r["symbol"]))[
+            :_MAX_LEADERS
+        ]
+
+    return _Market(
+        rows=rows,
+        closes=closes,
+        breadth=breadth,
+        gainers=leaders(up, "change_pct", -1),
+        losers=leaders(down, "change_pct", 1),
+        volume=leaders(volume, "volume_ratio", -1),
+    )
 
 
 def _metrics(symbol, history, days):
@@ -221,7 +294,7 @@ def brief(
         not isinstance(watch, list)
         or len(watch) > 100
         or type(limit) != int
-        or not 1 <= limit <= 20
+        or not 1 <= limit <= _MAX_LEADERS
     ):
         raise ValueError("Invalid watchlist or limit")
     selected = list(dict.fromkeys(_symbol(s) for s in watch))
@@ -253,9 +326,9 @@ def brief(
     concentration = _threshold(settings.get("concentration_pct", 25))
     if concentration > 100:
         raise ValueError("Invalid concentration threshold")
-    sessions, prices = _rows(database, at.date())
+    sessions, market = _market(database, at.date())
+    rows, closes = market.rows, market.closes
     days = [d for d, _ in sessions]
-    rows = {s: _metrics(s, h, days) for s, h in prices.items() if days[0] in h}
     if not days:
         warnings.append("No price history. Sync the NSE database first.")
     elif (at.date() - date.fromisoformat(days[0])).days > 3:
@@ -271,13 +344,6 @@ def brief(
         warnings.append(
             "Gap over four calendar days. Verify holidays and missing files."
         )
-    comparable = [r for r in rows.values() if r["change_pct"] is not None]
-    up = [r for r in comparable if r["change_pct"] > 0]
-    down = [r for r in comparable if r["change_pct"] < 0]
-
-    def leaders(group, key, direction):
-        return sorted(group, key=lambda r: (direction * r[key], r["symbol"]))[:limit]
-
     hits = []
     tracked = []
     missing = []
@@ -299,9 +365,7 @@ def brief(
             dict(
                 row,
                 signals=signals,
-                closes=[
-                    prices[s][d][0] if d in prices[s] else None for d in reversed(days)
-                ],
+                closes=list(closes[s]),
             )
         )
     if missing:
@@ -311,11 +375,11 @@ def brief(
         # Revalue today's book at each close. Never fill a missing price with zero.
         portfolio["trend"] = [
             (
-                sum(prices[s][day][0] * pos["quantity"] for s, pos in book.items())
-                if all(day in prices.get(s, {}) for s in book)
+                sum(closes[s][i] * pos["quantity"] for s, pos in book.items())
+                if all(s in closes and closes[s][i] is not None for s in book)
                 else None
             )
-            for day in reversed(days)
+            for i in range(len(days))
         ]
     if portfolio and portfolio["impact"] is None:
         warnings.append(
@@ -334,23 +398,13 @@ def brief(
         tracked=tracked,
         missing=missing,
         alerts=hits,
-        breadth=dict(
-            advances=len(up),
-            declines=len(down),
-            flat=len(comparable) - len(up) - len(down),
-            unmatched=len(rows) - len(comparable),
-        ),
-        gainers=leaders(up, "change_pct", -1),
-        losers=leaders(down, "change_pct", 1),
-        unusual=leaders(
-            [
-                r
-                for r in comparable
-                if r["volume_ratio"] is not None and r["volume_ratio"] >= multiple
-            ],
-            "volume_ratio",
-            -1,
-        ),
+        # Return independent copies. Callers may annotate the result.
+        breadth=market.breadth.copy(),
+        gainers=[r.copy() for r in market.gainers[:limit]],
+        losers=[r.copy() for r in market.losers[:limit]],
+        unusual=[
+            r.copy() for r in market.volume[:limit] if r["volume_ratio"] >= multiple
+        ],
         portfolio=portfolio,
         calendar=_agenda(settings.get("calendar", []), at.date()),
         warnings=warnings,
