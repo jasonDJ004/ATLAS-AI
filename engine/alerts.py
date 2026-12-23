@@ -121,8 +121,28 @@ def evaluate_bars(
     res_20 = max(prior_highs)
 
     tm = technical_metrics(closes, highs, lows)
-    sma20 = tm.get("sma20")
-    sma50 = tm.get("sma50")
+    if tm is not None:
+        sma20 = tm.get("sma20")
+        sma50 = tm.get("sma50")
+        rsi14 = tm.get("rsi14")
+    else:
+        sma20 = _sma(closes, 20)
+        sma50 = _sma(closes, 50)
+        rsi14 = None
+        if len(closes) > 14:
+            gains = losses = 0.0
+            for i in range(1, 15):
+                d = closes[i] - closes[i - 1]
+                if d > 0:
+                    gains += d
+                else:
+                    losses -= d
+            avg_g, avg_l = gains / 14.0, losses / 14.0
+            for i in range(15, len(closes)):
+                d = closes[i] - closes[i - 1]
+                avg_g = (avg_g * 13.0 + max(0.0, d)) / 14.0
+                avg_l = (avg_l * 13.0 + max(0.0, -d)) / 14.0
+            rsi14 = 100.0 if avg_l == 0.0 and avg_g > 0.0 else (50.0 if avg_l == 0.0 else 100.0 - 100.0 / (1.0 + avg_g / avg_l))
 
     # 1. Support / Resistance touch or breakout
     if price < sup_20:
@@ -250,7 +270,7 @@ def evaluate_bars(
         "resistance_20": round(res_20, 2),
         "sma20": round(float(sma20), 2) if sma20 is not None else None,
         "sma50": round(float(sma50), 2) if sma50 is not None else None,
-        "rsi14": round(float(tm["rsi14"]), 2) if tm.get("rsi14") is not None else None,
+        "rsi14": round(float(rsi14), 2) if rsi14 is not None else None,
         "volume_ratio": round(vol_ratio, 2) if vol_ratio is not None else None,
         "alerts": [a.to_dict() for a in alerts],
     }
