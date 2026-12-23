@@ -25,6 +25,7 @@
     --accent-soft: rgba(99, 102, 241, 0.16);
     --amber: #f59e0b;
     --sky: #38bdf8;
+    --cyan: #22d3ee;
     --violet: #a78bfa;
     --grid: rgba(148, 163, 184, 0.09);
     --crosshair: rgba(148, 163, 184, 0.48);
@@ -52,6 +53,7 @@
     --accent-soft: rgba(79, 70, 229, 0.10);
     --amber: #d97706;
     --sky: #0284c7;
+    --cyan: #0e7490;
     --violet: #7c3aed;
     --grid: rgba(15, 23, 42, 0.06);
     --crosshair: rgba(15, 23, 42, 0.35);
@@ -140,14 +142,19 @@
   .tool-right { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; }
   .tbtn {
     border: 1px solid var(--border); background: var(--surface-2); color: var(--muted);
-    padding: 3px 8px; border-radius: 6px; font-size: 10.5px; font-weight: 700;
+    padding: 3px 7px; border-radius: 6px; font-size: 10.5px; font-weight: 700;
     cursor: pointer; transition: all 0.12s ease;
   }
   .tbtn:hover { color: var(--text); border-color: var(--muted); }
+  .tbtn-sub { font-size: 9.5px; font-weight: 600; opacity: 0.78; margin-left: 2px; }
   .tbtn.on-sr { color: var(--bull); border-color: var(--bull); background: var(--bull-soft); }
   .tbtn.on-sma { color: var(--amber); border-color: var(--amber); background: rgba(245, 158, 11, 0.14); }
   .tbtn.on-ema { color: var(--sky); border-color: var(--sky); background: rgba(56, 189, 248, 0.14); }
   .tbtn.on-bb { color: var(--violet); border-color: var(--violet); background: rgba(167, 139, 250, 0.14); }
+  .tbtn.on-vwap { color: var(--cyan); border-color: var(--cyan); background: rgba(34, 211, 238, 0.14); }
+  [data-theme="light"] .tbtn.on-vwap { background: rgba(14, 116, 144, 0.11); }
+  .tbtn.on-fib { color: var(--amber); border-color: var(--amber); background: rgba(245, 158, 11, 0.15); }
+  [data-theme="light"] .tbtn.on-fib { background: rgba(217, 119, 6, 0.11); }
   .tbtn.on-vol { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
 
   /* Live OHLCV + Indicator legend bar */
@@ -163,6 +170,11 @@
   .ohlc-bar .dn { color: var(--bear); font-weight: 700; }
   .ohlc-bar .sma { color: var(--amber); font-weight: 700; }
   .ohlc-bar .ema { color: var(--sky); font-weight: 700; }
+  .ohlc-bar .vwap { color: var(--cyan); font-weight: 700; }
+  .ohlc-bar .muted-note { color: var(--muted); font-weight: 600; font-size: 10.5px; }
+  .ohlc-bar .sr-readout { color: var(--muted); font-weight: 600; }
+  .ohlc-bar .sr-readout .up { color: var(--bull); font-weight: 700; }
+  .ohlc-bar .sr-readout .dn { color: var(--bear); font-weight: 700; }
 
   /* Chart viewport & synchronized indicator sub-panes */
   .chart-wrap { position: relative; width: 100%; height: 320px; background: var(--surface); }
@@ -308,32 +320,34 @@
   </div>
 
   <div class="toolbar">
-    <div class="pill-group" id="tf-group"></div>
+    <div class="pill-group" id="tf-group" title="Time range: switch between verified bar intervals"></div>
     <div class="tool-right">
-      <div class="pill-group">
-        <button class="pill active" id="btn-area" type="button">Area</button>
-        <button class="pill" id="btn-candle" type="button">Candles</button>
-        <button class="pill" id="btn-line" type="button">Line</button>
+      <div class="pill-group" title="Chart style: choose how price moves are drawn">
+        <button class="pill active" id="btn-area" type="button" title="Shaded Price Curve (Area): smooth closing-price trend with gradient fill">Area</button>
+        <button class="pill" id="btn-candle" type="button" title="Price Bars (Candlesticks): green = closed higher, red = closed lower; wicks show full high-low range">Candles</button>
+        <button class="pill" id="btn-line" type="button" title="Simple Closing Line: clean line connecting each bar's closing price">Line</button>
       </div>
-      <button class="tbtn on-sma" id="btn-sma" type="button">SMA20</button>
-      <button class="tbtn" id="btn-ema" type="button">EMA50</button>
-      <button class="tbtn" id="btn-bb" type="button">BB</button>
-      <button class="tbtn on-sr" id="btn-sr" type="button" title="Cycle Support/Resistance: Auto-TF → Daily Key → Off">S/R: Auto</button>
-      <button class="tbtn on-vol" id="btn-vol" type="button">Vol</button>
-      <button class="tbtn" id="btn-rsi" type="button">RSI</button>
-      <button class="tbtn" id="btn-macd" type="button">MACD</button>
-      <button class="tbtn" id="btn-bm" type="button" style="display:none" title="Toggle normalized % return comparison vs benchmark">vs NIFTY</button>
+      <button class="tbtn on-sma" id="btn-sma" type="button" title="20-Bar Average Trend (SMA20): simple average of the last 20 closes — smooth short-term trend">SMA20</button>
+      <button class="tbtn" id="btn-ema" type="button" title="50-Bar Weighted Trend (EMA50): gives more weight to recent closes — medium-term trend">EMA50</button>
+      <button class="tbtn" id="btn-bb" type="button" title="Normal Price Band (Bollinger Bands 20,2): shows where ~95% of recent moves sit; tight squeeze hints at a breakout">BB</button>
+      <button class="tbtn" id="btn-vwap" type="button" aria-label="Avg Fair Price · VWAP" title="Avg Fair Price · VWAP (Volume-Weighted Average Price): cumulative (H+L+C)/3 × volume ÷ total volume across this timeframe; hides when volume is zero">Avg<span class="tbtn-sub">VWAP</span></button>
+      <button class="tbtn" id="btn-fib" type="button" aria-label="Pullback Levels · Fib" title="Pullback Levels · Fibonacci Retracement: auto 23.6%, 38.2%, 50.0%, and 61.8% levels between this timeframe's swing low and high; hidden in vs-NIFTY % mode">Pullback<span class="tbtn-sub">Fib</span></button>
+      <button class="tbtn on-sr" id="btn-sr" type="button" title="Price Floor &amp; Ceiling (Support &amp; Resistance): cycle Auto timeframe zones → Daily key levels → Off">S/R: Auto</button>
+      <button class="tbtn on-vol" id="btn-vol" type="button" title="Shares Traded (Volume): taller bars show stronger buyer/seller participation">Vol</button>
+      <button class="tbtn" id="btn-rsi" type="button" title="Speed / Stretch Meter · RSI(14): above 70 = stretched high (overbought), below 30 = stretched low (oversold)">RSI</button>
+      <button class="tbtn" id="btn-macd" type="button" title="Trend Speed &amp; Turns · MACD(12,26,9): shows whether upward or downward momentum is speeding up or fading">MACD</button>
+      <button class="tbtn" id="btn-bm" type="button" style="display:none" title="Compare % Move vs NIFTY Benchmark: resets both lines to 0% at the start of the active timeframe">vs NIFTY</button>
       <div class="pill-group" title="Zoom chart">
-        <button class="pill" id="btn-zout" type="button" title="Zoom out (−)">−</button>
-        <button class="pill" id="btn-zin" type="button" title="Zoom in (+)">+</button>
-        <button class="pill" id="btn-fit" type="button" title="Reset zoom (0)">Fit</button>
+        <button class="pill" id="btn-zout" type="button" title="Zoom out (−): show more bars and wider price history">−</button>
+        <button class="pill" id="btn-zin" type="button" title="Zoom in (+): inspect recent bars more closely">+</button>
+        <button class="pill" id="btn-fit" type="button" title="Fit all bars (0): reset zoom to the full active timeframe">Fit</button>
       </div>
-      <button class="tbtn" id="btn-save" type="button" title="Download self-contained HTML snapshot (no PNG/PDF)">Save HTML</button>
-      <button class="tbtn" id="btn-theme" type="button">Light</button>
+      <button class="tbtn" id="btn-save" type="button" title="Download Snapshot (Save HTML): save a self-contained interactive HTML copy of this chart (no PNG/PDF)">Save HTML</button>
+      <button class="tbtn" id="btn-theme" type="button" title="Switch between Dark and Light display theme">Light</button>
     </div>
   </div>
 
-  <div class="ohlc-bar" id="ohlc-bar">Hover chart to inspect OHLCV & indicators</div>
+  <div class="ohlc-bar" id="ohlc-bar">Hover chart to inspect price, volume, VWAP &amp; Floor/Ceiling distance</div>
 
   <div class="chart-wrap">
     <div id="chart"></div>
@@ -341,34 +355,34 @@
     <div class="empty-note" id="empty-note">No verified bars for this timeframe.</div>
   </div>
   <div class="sub-pane" id="rsi-pane">
-    <span class="sub-label" id="rsi-pane-label">RSI(14)</span>
+    <span class="sub-label" id="rsi-pane-label" title="Above 70 = stretched high · Below 30 = stretched low">Speed Meter · RSI(14)</span>
     <div id="rsi-chart" style="width:100%;height:100%"></div>
   </div>
   <div class="sub-pane" id="macd-pane">
-    <span class="sub-label" id="macd-pane-label">MACD(12,26,9)</span>
+    <span class="sub-label" id="macd-pane-label" title="Shows whether upward or downward momentum is speeding up or fading">Trend Turns · MACD(12,26,9)</span>
     <div id="macd-chart" style="width:100%;height:100%"></div>
   </div>
 
   <!-- Volatility, RSI, Exchange & Buy/Sell Order-Flow Telemetry -->
   <div class="pulse-grid">
-    <div class="pulse-card">
-      <div class="p-label"><span>Volatility (Ann.)</span><span id="vol-badge">HV</span></div>
+    <div class="pulse-card" title="Typical up/down range over a year (annualized historical volatility)">
+      <div class="p-label"><span>Yearly Price Swing · HV</span><span id="vol-badge">HV</span></div>
       <div class="p-val" id="vol-val">—</div>
-      <div class="p-sub" id="atr-sub">ATR(14): — · Range: —</div>
+      <div class="p-sub" id="atr-sub">Avg Daily Move · ATR(14): — · Range: —</div>
     </div>
-    <div class="pulse-card">
-      <div class="p-label"><span>Momentum · RSI(14)</span><span id="rsi-tag">—</span></div>
+    <div class="pulse-card" title="Speed / Stretch Meter: above 70 = stretched high · below 30 = stretched low">
+      <div class="p-label"><span>Stretch Meter · RSI(14)</span><span id="rsi-tag">—</span></div>
       <div class="p-val" id="rsi-val">—</div>
-      <div class="p-sub" id="bb-sub">BB(20,2): —</div>
+      <div class="p-sub" id="bb-sub">Normal Band · BB(20,2): —</div>
     </div>
-    <div class="pulse-card">
-      <div class="p-label"><span>Buy / Sell Flow (bar vol)</span><span id="flow-note">Proxy</span></div>
+    <div class="pulse-card" title="Up-bar vs down-bar volume share (proxy, not live tick tape)">
+      <div class="p-label"><span>Buy / Sell Vol (bar proxy)</span><span id="flow-note">Proxy</span></div>
       <div class="flow-nums"><span class="up" id="buy-pct">Buy —</span><span class="dn" id="sell-pct">Sell —</span></div>
       <div class="flow-bar"><div class="flow-buy" id="flow-buy" style="width:50%"></div><div class="flow-sell" id="flow-sell" style="width:50%"></div></div>
       <div class="p-sub" id="flow-sub">Up-bar vs down-bar volume</div>
     </div>
-    <div class="pulse-card">
-      <div class="p-label"><span>Buy/s · Sell/s Tape</span><span id="exch-status">Exchange</span></div>
+    <div class="pulse-card" title="Per-second buyer/seller count requires an authorized Kite/NSE live WebSocket feed">
+      <div class="p-label"><span>Live Order Tape · /sec</span><span id="exch-status">Exchange</span></div>
       <div class="p-val" id="tps-val" style="font-size:13px">—</div>
       <div class="p-sub" id="tps-sub">Connect Kite/NSE live feed for tick/sec</div>
     </div>
@@ -376,8 +390,8 @@
 
   <div class="sr-panel" id="sr-panel">
     <div class="sr-top-row">
-      <span class="sr-title" id="sr-mode-title">Support &amp; Resistance · Auto (Timeframe)</span>
-      <span class="sr-rr" id="sr-rr">—</span>
+      <span class="sr-title" id="sr-mode-title" title="Price Floor (Support) = zone where buyers often step in · Price Ceiling (Resistance) = zone where sellers often take profit">Price Floor &amp; Ceiling · Support &amp; Resistance</span>
+      <span class="sr-rr" id="sr-rr" title="Rupees gained to Ceiling (R1) for every ₹1 risked to Floor (S1)">—</span>
     </div>
     <div class="sr-meter"><div class="sr-meter-dot" id="sr-meter-dot" style="left:50%"></div></div>
     <div class="sr-meter-labels">
@@ -416,11 +430,15 @@
   let showSMA = true;
   let showEMA = false;
   let showBB = false;
+  let showVWAP = false;
+  let showFib = false;
   let srMode = "auto"; // "auto" (timeframe real-time) | "daily" (ATLAS key levels) | "off"
   let highlightPrice = null;
   let activeLevels = { supports: [], resistances: [], pivot: null };
+  let activeFib = null;
   let showVol = true;
   let showBenchmark = false;
+  let inBenchmarkMode = false;
   let activeMarkerTime = null;
   const bmBtn = document.getElementById("btn-bm");
   if (bmBtn && benchmark) {
@@ -432,7 +450,9 @@
     theme = "light";
   }
   document.documentElement.setAttribute("data-theme", theme);
-  document.getElementById("btn-theme").textContent = theme === "dark" ? "Light" : "Dark";
+  const themeBtn = document.getElementById("btn-theme");
+  themeBtn.textContent = theme === "dark" ? "Light" : "Dark";
+  themeBtn.title = theme === "dark" ? "Switch to Light display theme" : "Switch to Dark display theme";
 
   document.getElementById("sym-badge").textContent = payload.symbol || "NSE";
   document.getElementById("sector-tag").textContent = payload.subtitle || "";
@@ -462,9 +482,62 @@
     return String(Math.round(v));
   };
   const fmtPct = (v) => Number.isFinite(v) ? (v >= 0 ? "+" : "") + v.toFixed(2) + "%" : "—";
+  const fmtSigned1 = (v) => Number.isFinite(v) ? (v >= 0 ? "+" : "−") + Math.abs(v).toFixed(1) + "%" : "—";
+  const escHtml = (s) => String(s).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
   const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
   // Pure JS indicator helpers (computed directly from real active timeframe bars)
+  const FIB_RATIOS = [0.236, 0.382, 0.5, 0.618];
+  function calcVWAP(bars) {
+    if (!bars || !bars.length) return [];
+    let cumPV = 0;
+    let cumV = 0;
+    const out = [];
+    for (let i = 0; i < bars.length; i++) {
+      const b = bars[i];
+      const v = Number(b.volume || 0);
+      if (!Number.isFinite(v) || v < 0) continue;
+      const typical = (b.high + b.low + b.close) / 3;
+      if (!Number.isFinite(typical) || typical <= 0) continue;
+      cumPV += typical * v;
+      cumV += v;
+      if (cumV > 0) out.push({ time: b.time, value: cumPV / cumV });
+    }
+    return cumV > 0 ? out : [];
+  }
+  function calcFibLevels(bars) {
+    if (!bars || bars.length < 2) return null;
+    let swingLow = Infinity, swingHigh = -Infinity;
+    let loIdx = 0, hiIdx = 0;
+    for (let i = 0; i < bars.length; i++) {
+      const lo = Number(bars[i].low);
+      const hi = Number(bars[i].high);
+      if (Number.isFinite(lo) && lo < swingLow) { swingLow = lo; loIdx = i; }
+      if (Number.isFinite(hi) && hi > swingHigh) { swingHigh = hi; hiIdx = i; }
+    }
+    const range = swingHigh - swingLow;
+    if (!Number.isFinite(range) || range <= 0) return null;
+    const upswing = hiIdx >= loIdx;
+    const levels = FIB_RATIOS.map((ratio) => ({
+      ratio,
+      pctLabel: (ratio * 100).toFixed(1) + "%",
+      price: upswing ? swingHigh - range * ratio : swingLow + range * ratio,
+      golden: ratio === 0.618,
+    }));
+    return { swingLow, swingHigh, loIdx, hiIdx, upswing, levels };
+  }
+  function updateFibTooltip() {
+    const fibBtn = document.getElementById("btn-fib");
+    if (!fibBtn) return;
+    if (inBenchmarkMode) {
+      fibBtn.title = "Pullback Levels · Fibonacci Retracement (hidden in vs-NIFTY % compare mode)";
+    } else if (activeFib) {
+      const dir = activeFib.upswing ? "pullback from high" : "bounce from low";
+      fibBtn.title = `Pullback Levels · Fib (${dir}): ${fmtINR(activeFib.swingLow)} ↔ ${fmtINR(activeFib.swingHigh)} at 23.6%, 38.2%, 50.0%, 61.8%`;
+    } else {
+      fibBtn.title = "Pullback Levels · Fibonacci Retracement: auto 23.6%, 38.2%, 50.0%, and 61.8% levels between this timeframe's swing low and high; hidden in vs-NIFTY % mode";
+    }
+  }
   function calcSMA(bars, n) {
     const out = [];
     let sum = 0;
@@ -585,8 +658,8 @@
     handleScale: { axisPressedMouseMove: true, mouseWheel: true, pinch: true },
   });
 
-  let priceSeries = null, volSeries = null, smaSeries = null, emaSeries = null, bbUp = null, bbLo = null, bmSeries = null;
-  let priceLines = [], currentBars = [], smaMap = new Map(), emaMap = new Map();
+  let priceSeries = null, volSeries = null, smaSeries = null, emaSeries = null, bbUp = null, bbLo = null, vwapSeries = null, bmSeries = null;
+  let priceLines = [], currentBars = [], smaMap = new Map(), emaMap = new Map(), vwapMap = new Map();
 
   function applyChartTheme() {
     chart.applyOptions({
@@ -602,10 +675,10 @@
   }
 
   function clearAllSeries() {
-    [priceSeries, volSeries, smaSeries, emaSeries, bbUp, bbLo, bmSeries].forEach((s) => {
+    [priceSeries, volSeries, smaSeries, emaSeries, bbUp, bbLo, vwapSeries, bmSeries].forEach((s) => {
       if (s) { try { chart.removeSeries(s); } catch (_) {} }
     });
-    priceSeries = volSeries = smaSeries = emaSeries = bbUp = bbLo = bmSeries = null;
+    priceSeries = volSeries = smaSeries = emaSeries = bbUp = bbLo = vwapSeries = bmSeries = null;
     priceLines = [];
   }
 
@@ -701,7 +774,7 @@
     }
     srCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
     srCtx.clearRect(0, 0, W, H);
-    if (srMode === "off" || showBenchmark || !priceSeries) return;
+    if (inBenchmarkMode || showBenchmark || !priceSeries || (srMode === "off" && !showFib)) return;
 
     const plotRight = Math.max(60, W - 78);
     function paintBand(lvl, isSup, isPiv) {
@@ -731,9 +804,72 @@
       srCtx.fillText(tag, 11, by + 7.5);
     }
 
-    activeLevels.supports.forEach((s) => paintBand(s, true, false));
-    activeLevels.resistances.forEach((res) => paintBand(res, false, false));
-    if (activeLevels.pivot) paintBand(activeLevels.pivot, false, true);
+    if (srMode !== "off") {
+      activeLevels.supports.forEach((s) => paintBand(s, true, false));
+      activeLevels.resistances.forEach((res) => paintBand(res, false, false));
+      if (activeLevels.pivot) paintBand(activeLevels.pivot, false, true);
+    }
+
+    if (showFib && activeFib && Array.isArray(activeFib.levels) && activeFib.levels.length) {
+      const dark = theme === "dark";
+      const fibColors = {
+        0.236: dark ? "rgba(56, 189, 248, 0.78)" : "rgba(2, 132, 199, 0.82)",
+        0.382: dark ? "rgba(245, 158, 11, 0.82)" : "rgba(217, 119, 6, 0.86)",
+        0.5: dark ? "rgba(129, 140, 248, 0.84)" : "rgba(79, 70, 229, 0.85)",
+        0.618: dark ? "rgba(251, 191, 36, 0.94)" : "rgba(180, 83, 9, 0.92)",
+      };
+      // Subtle Golden Pullback Zone fill between 38.2% and 61.8%
+      const l382 = activeFib.levels.find((x) => x.ratio === 0.382);
+      const l618 = activeFib.levels.find((x) => x.ratio === 0.618);
+      if (l382 && l618) {
+        const yA = priceSeries.priceToCoordinate(l382.price);
+        const yB = priceSeries.priceToCoordinate(l618.price);
+        if (Number.isFinite(yA) && Number.isFinite(yB)) {
+          const zTop = Math.min(yA, yB);
+          const zH = Math.abs(yB - yA);
+          if (zH >= 2) {
+            srCtx.fillStyle = dark ? "rgba(245, 158, 11, 0.065)" : "rgba(217, 119, 6, 0.075)";
+            srCtx.fillRect(0, zTop, plotRight, zH);
+          }
+        }
+      }
+      const placedYs = [];
+      srCtx.save();
+      activeFib.levels.forEach((lvl) => {
+        const y = priceSeries.priceToCoordinate(lvl.price);
+        if (y === null || !Number.isFinite(y) || y < -10 || y > H + 10) return;
+        const col = fibColors[lvl.ratio] || (dark ? "rgba(245, 158, 11, 0.78)" : "rgba(217, 119, 6, 0.84)");
+        srCtx.beginPath();
+        srCtx.setLineDash(lvl.golden ? [6, 3] : [4, 4]);
+        srCtx.lineWidth = lvl.golden ? 1.45 : 1.15;
+        srCtx.strokeStyle = col;
+        srCtx.moveTo(0, y);
+        srCtx.lineTo(plotRight, y);
+        srCtx.stroke();
+        srCtx.setLineDash([]);
+
+        // Right-aligned inline pill avoids colliding with left-side Floor/Ceiling badges
+        if (y >= 8 && y <= H - 10 && placedYs.every((uy) => Math.abs(uy - y) >= 16)) {
+          const fullTag = `Fib ${lvl.pctLabel} · ${fmtINR(lvl.price)}`;
+          srCtx.font = lvl.golden ? "800 9.5px Inter,system-ui,sans-serif" : "700 9.5px Inter,system-ui,sans-serif";
+          const twFull = srCtx.measureText(fullTag).width + 10;
+          const tag = plotRight - twFull - 6 < 120 ? `${lvl.pctLabel} · ${fmtINR(lvl.price)}` : fullTag;
+          const tw = srCtx.measureText(tag).width + 10;
+          const bx = Math.max(6, plotRight - tw - 6);
+          const by = Math.max(4, Math.min(H - 17, y - 7.5));
+          srCtx.fillStyle = dark ? "rgba(13, 21, 38, 0.86)" : "rgba(255, 255, 255, 0.90)";
+          srCtx.fillRect(bx, by, tw, 15);
+          srCtx.strokeStyle = col;
+          srCtx.lineWidth = 1;
+          srCtx.strokeRect(bx, by, tw, 15);
+          srCtx.fillStyle = dark ? "#f8fafc" : "#0f172a";
+          srCtx.textBaseline = "middle";
+          srCtx.fillText(tag, bx + 5, by + 7.5);
+          placedYs.push(y);
+        }
+      });
+      srCtx.restore();
+    }
   }
 
   function renderSRPanel(bars) {
@@ -746,10 +882,10 @@
     const dot = document.getElementById("sr-meter-dot");
 
     titleEl.textContent = srMode === "auto"
-      ? `Support & Resistance · Auto (${activeTf} real bars)`
+      ? `Price Floor & Ceiling (Support & Resistance) · Auto (${activeTf} real bars)`
       : srMode === "daily"
-        ? "Support & Resistance · ATLAS Daily Key Levels"
-        : "Support & Resistance · Hidden";
+        ? "Price Floor & Ceiling (Support & Resistance) · ATLAS Daily Key Levels"
+        : "Price Floor & Ceiling (Support & Resistance) · Hidden";
     strip.innerHTML = "";
 
     if (srMode === "off") {
@@ -770,14 +906,14 @@
       const reward = Math.max(0, r1.price - cur);
       const rr = reward / risk;
       dot.style.left = pos.toFixed(1) + "%";
-      supLbl.textContent = `${s1.label.split(" ")[0]} ${fmtINR(s1.price)} (${fmtPct(((s1.price - cur) / cur) * 100)})`;
-      resLbl.textContent = `${r1.label.split(" ")[0]} ${fmtINR(r1.price)} (${fmtPct(((r1.price - cur) / cur) * 100)})`;
-      posLbl.textContent = `${pos.toFixed(0)}% of S1→R1 channel`;
-      rrEl.innerHTML = `Reward/Risk to R1 vs S1: <span class="${rr >= 1.5 ? "up" : "dn"}">${rr.toFixed(2)}×</span>`;
+      supLbl.textContent = `Floor ${s1.label.split(" ")[0]} ${fmtINR(s1.price)} (${fmtPct(((s1.price - cur) / cur) * 100)})`;
+      resLbl.textContent = `Ceiling ${r1.label.split(" ")[0]} ${fmtINR(r1.price)} (${fmtPct(((r1.price - cur) / cur) * 100)})`;
+      posLbl.textContent = `${pos.toFixed(0)}% between Floor (S1) → Ceiling (R1)`;
+      rrEl.innerHTML = `Potential Gain vs Drop (R:R to R1 vs S1): <span class="${rr >= 1.5 ? "up" : "dn"}">${rr.toFixed(2)}×</span>`;
     } else {
       dot.style.left = "50%";
-      supLbl.textContent = s1 ? `${s1.label}: ${fmtINR(s1.price)}` : "S1 —";
-      resLbl.textContent = r1 ? `${r1.label}: ${fmtINR(r1.price)}` : "R1 —";
+      supLbl.textContent = s1 ? `Floor ${s1.label}: ${fmtINR(s1.price)}` : "S1 —";
+      resLbl.textContent = r1 ? `Ceiling ${r1.label}: ${fmtINR(r1.price)}` : "R1 —";
       posLbl.textContent = "Price near boundary";
       rrEl.textContent = "—";
     }
@@ -864,16 +1000,16 @@
     const lo = Math.min(...bars.map((b) => b.low));
     const hi = Math.max(...bars.map((b) => b.high));
     document.getElementById("atr-sub").textContent =
-      `ATR(14): ${Number.isFinite(atr) ? fmtINR(atr) : "—"} · ${activeTf}: ${fmtINR(lo)}–${fmtINR(hi)}`;
+      `Avg Daily Move · ATR(14): ${Number.isFinite(atr) ? fmtINR(atr) : "—"} · ${activeTf}: ${fmtINR(lo)}–${fmtINR(hi)}`;
 
     document.getElementById("rsi-val").textContent = Number.isFinite(rsi) ? rsi.toFixed(1) : "—";
     const rsiTag = document.getElementById("rsi-tag");
     rsiTag.textContent = Number.isFinite(rsi) ? (rsi >= 70 ? "OVERBOUGHT" : rsi <= 30 ? "OVERSOLD" : "NEUTRAL") : "—";
     rsiTag.style.color = Number.isFinite(rsi) ? (rsi >= 70 ? css("--bear") : rsi <= 30 ? css("--bull") : css("--muted")) : css("--muted");
     if (bb.upper.length) {
-      document.getElementById("bb-sub").textContent = `BB(20,2): ${fmtINR(bb.lower[bb.lower.length - 1].value)} – ${fmtINR(bb.upper[bb.upper.length - 1].value)}`;
+      document.getElementById("bb-sub").textContent = `Normal Band · BB(20,2): ${fmtINR(bb.lower[bb.lower.length - 1].value)} – ${fmtINR(bb.upper[bb.upper.length - 1].value)}`;
     } else {
-      document.getElementById("bb-sub").textContent = "BB(20,2): need ≥20 bars";
+      document.getElementById("bb-sub").textContent = "Normal Band · BB(20,2): need ≥20 bars";
     }
 
     // Real Up-Bar vs Down-Bar volume proxy (explicitly labeled, never fabricated live ticks)
@@ -925,16 +1061,47 @@
       : String(bar.time);
     const sVal = smaMap.get(bar.time);
     const eVal = emaMap.get(bar.time);
+    const vVal = vwapMap.get(bar.time);
+
+    let srHtml = "";
+    if (!inBenchmarkMode && srMode !== "off" && Number.isFinite(bar.close) && bar.close > 0) {
+      const s1 = activeLevels.supports && activeLevels.supports[0];
+      const r1 = activeLevels.resistances && activeLevels.resistances[0];
+      const parts = [];
+      if (r1 && Number.isFinite(r1.price)) {
+        const rPct = ((r1.price - bar.close) / bar.close) * 100;
+        parts.push(`<span class="${rPct >= 0 ? "up" : "dn"}">${fmtSigned1(rPct)} to Ceiling (R1)</span>`);
+      }
+      if (s1 && Number.isFinite(s1.price)) {
+        const sPct = ((s1.price - bar.close) / bar.close) * 100;
+        parts.push(`<span class="${sPct <= 0 ? "dn" : "up"}">${fmtSigned1(sPct)} to Floor (S1)</span>`);
+      }
+      if (parts.length) {
+        srHtml = `<span class="sr-readout" title="Distance from inspected bar close to active Price Ceiling (R1) and Price Floor (S1)">${parts.join(" · ")}</span>`;
+      }
+    }
+
+    let vwapHtml = "";
+    if (!inBenchmarkMode && showVWAP) {
+      if (Number.isFinite(vVal)) {
+        vwapHtml = `<span class="vwap" title="Avg Fair Price · VWAP: cumulative (H+L+C)/3 × volume ÷ total volume up to this bar">VWAP ${fmtINR(vVal)}</span>`;
+      } else if (!vwapMap.size) {
+        vwapHtml = `<span class="muted-note" title="All bars in ${escHtml(activeTf)} have zero volume">VWAP n/a (no vol)</span>`;
+      }
+    }
+
     document.getElementById("ohlc-bar").innerHTML =
-      `<span>${tStr}</span>` +
+      `<span>${escHtml(tStr)}</span>` +
       `<span>O <b>${fmtINR(bar.open)}</b></span>` +
       `<span>H <b>${fmtINR(bar.high)}</b></span>` +
       `<span>L <b>${fmtINR(bar.low)}</b></span>` +
       `<span>C <b>${fmtINR(bar.close)}</b></span>` +
       `<span class="${cls}">${fmtPct(pct)}</span>` +
       (Number.isFinite(vol) ? `<span>Vol <b>${fmtVol(vol)}</b></span>` : "") +
-      (showSMA && Number.isFinite(sVal) ? `<span class="sma">SMA20 ${fmtINR(sVal)}</span>` : "") +
-      (showEMA && Number.isFinite(eVal) ? `<span class="ema">EMA50 ${fmtINR(eVal)}</span>` : "");
+      (!inBenchmarkMode && showSMA && Number.isFinite(sVal) ? `<span class="sma" title="20-Bar Simple Moving Average">SMA20 ${fmtINR(sVal)}</span>` : "") +
+      (!inBenchmarkMode && showEMA && Number.isFinite(eVal) ? `<span class="ema" title="50-Bar Exponential Moving Average">EMA50 ${fmtINR(eVal)}</span>` : "") +
+      vwapHtml +
+      srHtml;
   }
 
   function loadSeries() {
@@ -942,6 +1109,12 @@
     const empty = document.getElementById("empty-note");
     clearAllSeries();
     if (!currentBars.length) {
+      inBenchmarkMode = false;
+      activeFib = null;
+      smaMap = new Map();
+      emaMap = new Map();
+      vwapMap = new Map();
+      updateFibTooltip();
       empty.style.display = "flex";
       return;
     }
@@ -950,11 +1123,20 @@
     const bmBars = bmSeriesMap[activeTf] || [];
     if (bmBtn && benchmark) {
       bmBtn.disabled = bmBars.length < 2;
-      bmBtn.title = bmBars.length >= 2 ? `Compare normalized % return vs ${bmLabel}` : `No ${bmLabel} bars for ${activeTf}`;
+      bmBtn.title = bmBars.length >= 2
+        ? `Compare % Move vs ${bmLabel}: resets both lines to 0% at start of ${activeTf}`
+        : `No ${bmLabel} bars for ${activeTf}`;
     }
 
     const useBm = showBenchmark && bmBars.length >= 2;
+    inBenchmarkMode = useBm;
+    activeFib = calcFibLevels(currentBars);
+    updateFibTooltip();
+
     if (useBm) {
+      smaMap = new Map();
+      emaMap = new Map();
+      vwapMap = new Map();
       const baseStock = currentBars[0].close;
       const bmByTime = new Map(bmBars.map((b) => [b.time, b.close]));
       let baseBm = null;
@@ -1048,6 +1230,23 @@
         priceLineVisible: false, lastValueVisible: false,
       });
       emaSeries.setData(emaPts);
+    }
+
+    const vwapPts = calcVWAP(currentBars);
+    vwapMap = new Map(vwapPts.map((p) => [p.time, p.value]));
+    const vwapBtn = document.getElementById("btn-vwap");
+    if (vwapBtn) {
+      vwapBtn.title = vwapPts.length
+        ? `Avg Fair Price · VWAP (${activeTf}): cumulative (H+L+C)/3 × volume ÷ total volume (latest ${fmtINR(vwapPts[vwapPts.length - 1].value)})`
+        : `Avg Fair Price · VWAP hidden — all ${activeTf} bars have zero volume`;
+    }
+    if (showVWAP && vwapPts.length) {
+      vwapSeries = chart.addLineSeries({
+        color: css("--cyan"), lineWidth: 1.6, lineStyle: LightweightCharts.LineStyle.Dotted,
+        priceLineVisible: false, lastValueVisible: false,
+        title: "VWAP",
+      });
+      vwapSeries.setData(vwapPts);
     }
 
     if (showBB) {
@@ -1151,12 +1350,24 @@
   document.getElementById("btn-sma").onclick = (e) => { showSMA = !showSMA; e.currentTarget.classList.toggle("on-sma", showSMA); loadSeries(); };
   document.getElementById("btn-ema").onclick = (e) => { showEMA = !showEMA; e.currentTarget.classList.toggle("on-ema", showEMA); loadSeries(); };
   document.getElementById("btn-bb").onclick = (e) => { showBB = !showBB; e.currentTarget.classList.toggle("on-bb", showBB); loadSeries(); };
+  document.getElementById("btn-vwap").onclick = (e) => {
+    showVWAP = !showVWAP;
+    e.currentTarget.classList.toggle("on-vwap", showVWAP);
+    loadSeries();
+  };
+  document.getElementById("btn-fib").onclick = (e) => {
+    showFib = !showFib;
+    e.currentTarget.classList.toggle("on-fib", showFib);
+    updateFibTooltip();
+    requestAnimationFrame(paintSROverlay);
+  };
   document.getElementById("btn-sr").onclick = (e) => {
     srMode = srMode === "auto" ? "daily" : srMode === "daily" ? "off" : "auto";
     highlightPrice = null;
     e.currentTarget.textContent = srMode === "auto" ? "S/R: Auto" : srMode === "daily" ? "S/R: Daily" : "S/R: Off";
     e.currentTarget.classList.toggle("on-sr", srMode !== "off");
     drawSRLines();
+    if (currentBars.length) updateOhlcBar(currentBars[currentBars.length - 1], currentBars[currentBars.length - 1]?.volume);
   };
   document.getElementById("btn-vol").onclick = (e) => { showVol = !showVol; e.currentTarget.classList.toggle("on-vol", showVol); loadSeries(); };
   let showRSI = false;
@@ -1245,7 +1456,7 @@
       rsiLine.createPriceLine({ price: 70, color: css("--bear"), lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: "OB" });
       rsiLine.createPriceLine({ price: 30, color: css("--bull"), lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: "OS" });
       const lastR = pts.length ? pts[pts.length - 1].value.toFixed(1) : "—";
-      document.getElementById("rsi-pane-label").textContent = `RSI(14): ${lastR}`;
+      document.getElementById("rsi-pane-label").textContent = `Speed Meter · RSI(14): ${lastR}`;
       const rEl = document.getElementById("rsi-chart").getBoundingClientRect();
       if (rEl.width > 0) rsiChart.applyOptions({ width: rEl.width, height: rEl.height });
       rsiChart.timeScale().fitContent();
@@ -1267,7 +1478,7 @@
       macdLine.setData(m.macd);
       macdSig.setData(m.signal);
       const lastM = m.macd.length ? m.macd[m.macd.length - 1].value.toFixed(2) : "—";
-      document.getElementById("macd-pane-label").textContent = `MACD(12,26,9): ${lastM}`;
+      document.getElementById("macd-pane-label").textContent = `Trend Turns · MACD(12,26,9): ${lastM}`;
       const mEl = document.getElementById("macd-chart").getBoundingClientRect();
       if (mEl.width > 0) macdChart.applyOptions({ width: mEl.width, height: mEl.height });
       macdChart.timeScale().fitContent();
@@ -1350,6 +1561,7 @@
     theme = theme === "dark" ? "light" : "dark";
     document.documentElement.setAttribute("data-theme", theme);
     e.currentTarget.textContent = theme === "dark" ? "Light" : "Dark";
+    e.currentTarget.title = theme === "dark" ? "Switch to Light display theme" : "Switch to Dark display theme";
     applyChartTheme();
     loadSeries();
     renderSubPanes();

@@ -336,6 +336,7 @@ def _normalize_report(report: Mapping[str, Any]) -> dict[str, Any]:
             "channel_pct": _finite_float(judge.get("channel_pct")),
             "warnings": [_clean_text(w, 220) for w in (judge.get("warnings") or []) if _clean_text(w, 220)],
             "blockers": [_clean_text(b, 220) for b in (judge.get("blockers") or []) if _clean_text(b, 220)],
+            "passed_checks": [_clean_text(p, 160) for p in (judge.get("passed_checks") or []) if _clean_text(p, 160)],
         },
         "plain_summary": {
             "headline": _clean_text(plain.get("headline") or "", 240),
@@ -368,6 +369,275 @@ def _regime_tone(regime_key: str) -> str:
     if low in ("stress", "risk_off"):
         return "danger" if low == "stress" else "warn"
     return "neutral"
+
+
+_JUDGE_PLAIN_LABELS: dict[str, str] = {
+    "hard_safety_gates_clear": "Safety gates clear",
+    "data_freshness_verified": "Fresh verified data",
+    "rationale_present": "Evidence note present",
+    "invalidation_defined": "Exit rule defined",
+    "two_sided_thesis_present": "Both sides checked",
+    "thesis_documented": "Thesis recorded",
+    "levels_20_present": "20-day floor/ceiling set",
+    "confidence_calibrated": "Confidence calibrated",
+    "delayed_public_data": "Delayed public quote",
+    "stale_data": "Stale price data",
+    "gate_override": "Safety gate override",
+    "weak_rationale": "Thin rationale",
+    "missing_invalidation": "Missing exit rule",
+    "missing_counter_case": "Missing downside case",
+    "missing_levels_20": "Missing 20-day range",
+    "thin_peer_set": "Few direct peers",
+    "overconfident_with_gaps": "Confidence capped",
+    "weak_reward_risk": "Low gain vs drop",
+    "near_resistance": "Close to ceiling",
+    "missing_review_date": "No review date",
+}
+
+
+def _plain_judge_label(item: str) -> str:
+    head = item.split(":", 1)[0].strip().lower()
+    tail = item.split(":", 1)[1].strip() if ":" in item else ""
+    if head == "direct_peers_ok" and tail:
+        return f"Peers ok ({tail})"
+    if head == "reward_risk_ok" and tail:
+        return f"Gain/drop ok ({tail})"
+    if head in _JUDGE_PLAIN_LABELS:
+        return _JUDGE_PLAIN_LABELS[head]
+    cleaned = head.replace("_", " ").strip()
+    if not cleaned:
+        return item[:40]
+    return cleaned[:1].upper() + cleaned[1:40]
+
+
+def _render_judge_scorecard_html(jg: dict[str, Any]) -> str:
+    score = _finite_float(jg.get("score"))
+    score_clamped = max(0.0, min(100.0, score)) if score is not None else 0.0
+    score_attr = f"{score_clamped:.0f}" if score is not None else "0"
+    if score is None:
+        meter_tone = "neutral"
+    elif score >= 75 and not jg["blockers"]:
+        meter_tone = "good"
+    elif score >= 50 and not jg["blockers"]:
+        meter_tone = "warn"
+    else:
+        meter_tone = "danger"
+
+    passed = jg.get("passed_checks") or []
+    warns = jg.get("warnings") or []
+    blocks = jg.get("blockers") or []
+
+    check_pills: list[str] = []
+    for b in blocks:
+        check_pills.append(
+            f'<span class="pill danger mini" title="Blocker: {_esc(b)}">× {_esc(_plain_judge_label(b))}</span>'
+        )
+    for w in warns:
+        check_pills.append(
+            f'<span class="pill warn mini" title="Warning: {_esc(w)}">! {_esc(_plain_judge_label(w))}</span>'
+        )
+    for p in passed:
+        check_pills.append(
+            f'<span class="pill good mini" title="Passed: {_esc(p)}">✓ {_esc(_plain_judge_label(p))}</span>'
+        )
+    overflow = len(check_pills) - 8
+    pills_markup = "".join(check_pills[:8])
+    if overflow > 0:
+        pills_markup += f'<span class="pill neutral mini">+{overflow} more</span>'
+    if not pills_markup:
+        pills_markup = '<span class="pill neutral mini">No detailed check items attached</span>'
+
+    score_label = f"{score_clamped:.0f} out of 100" if score is not None else "Score unavailable"
+    return (
+        '<div class="score-meter-wrap" id="judge-scorecard">'
+        f'<div class="score-meter-track" role="progressbar" aria-label="Judge readiness score" '
+        f'aria-valuemin="0" aria-valuemax="100" aria-valuenow="{score_attr}" title="Readiness score: {_esc(score_label)}">'
+        f'<div class="score-meter-fill {meter_tone}" style="width:{score_clamped:.0f}%"></div>'
+        "</div>"
+        '<div class="score-meter-scale">'
+        "<span>0 · Blocked</span><span>50 · Revise</span><span>75 · Caution</span><span>100 · Ready</span>"
+        "</div>"
+        '<div class="judge-check-summary">'
+        f'<span class="pill good mini" title="Checks passed by the Judge">✓ {len(passed)} Passed</span>'
+        f'<span class="pill warn mini" title="Quality or data-delay warnings">! {len(warns)} Warnings</span>'
+        f'<span class="pill danger mini" title="Hard safety blockers">× {len(blocks)} Blockers</span>'
+        "</div>"
+        f'<div class="judge-check-pills">{pills_markup}</div>'
+        "</div>"
+    )
+
+
+def _calc_defaults(data: dict[str, Any]) -> dict[str, Any]:
+    close = data["completed_close"]
+    intra = data["intraday_ref"]
+    has_price = False
+    if close is not None and close > 0:
+        entry = round(close, 2)
+        entry_note = f"Default: Completed close ({_fmt_inr(entry)})"
+        has_price = True
+    elif intra is not None and intra > 0:
+        entry = round(intra, 2)
+        entry_note = f"Default: Delayed intraday ref ({_fmt_inr(entry)})"
+        has_price = True
+    else:
+        entry = 100.0
+        entry_note = "Sample ₹100 price — no verified close available"
+
+    lv = data["levels"]
+    s1 = lv["s1"]
+    r1 = lv["r1"]
+    if s1 is not None and 0 < s1 < entry:
+        floor = round(s1, 2)
+        floor_note = f"Default: 20-day Floor S1 ({_fmt_inr(s1)})"
+    else:
+        floor = round(entry * 0.92, 2)
+        if s1 is not None and s1 >= entry:
+            floor_note = "S1 at/above close — using -8% stop"
+        else:
+            floor_note = "Default: -8% safety stop"
+
+    if r1 is not None and r1 > entry:
+        target = round(r1, 2)
+        target_note = f"Default: 20-day Ceiling R1 ({_fmt_inr(r1)})"
+    else:
+        target = round(entry * 1.15, 2)
+        if r1 is not None and r1 <= entry:
+            target_note = "R1 at/below close — using +15% target"
+        else:
+            target_note = "Default: +15% target"
+
+    stress = data.get("stress")
+    if isinstance(stress, dict) and (stress.get("position_value_inr") or 0) >= 5_000:
+        budget = int(round(min(1_000_000.0, float(stress["position_value_inr"])) / 1_000.0) * 1_000)
+    else:
+        budget = 100_000
+    slider_max = max(500_000, int(math.ceil((max(budget, 100_000) * 3.0) / 50_000.0) * 50_000))
+    return {
+        "budget": budget,
+        "budget_max": slider_max,
+        "entry": entry,
+        "floor": floor,
+        "target": target,
+        "entry_note": entry_note,
+        "floor_note": floor_note,
+        "target_note": target_note,
+        "has_price": has_price,
+        "s1": s1,
+        "r1": r1,
+    }
+
+
+def _render_trade_calculator_html(data: dict[str, Any], cfg: dict[str, Any]) -> str:
+    sample_notice = (
+        '<div class="notice">No verified close was available for this symbol, so the calculator starts at an illustrative ₹100 price. Enter your own price before planning.</div>'
+        if not cfg["has_price"]
+        else ""
+    )
+    presets = "".join(
+        f'<button type="button" class="btn small-btn calc-preset" data-budget="{amt}">{lbl}</button>'
+        for amt, lbl in (
+            (25_000, "₹25k"),
+            (50_000, "₹50k"),
+            (100_000, "₹1L"),
+            (250_000, "₹2.5L"),
+            (500_000, "₹5L"),
+        )
+    )
+    return (
+        '<section class="card" id="sec-calculator">'
+        '<div class="sec-head">'
+        "<div>"
+        '<h2>Plan Before You Buy <span class="muted h2-sub">(Trade-Plan &amp; What-If Calculator)</span></h2>'
+        '<p class="sub">Check whole shares, real Indian buy+sell fees, and gain vs drop before placing any order with your broker.</p>'
+        "</div>"
+        '<button type="button" class="btn small-btn" id="calc-reset" title="Restore defaults from latest completed close and Floor/Ceiling">Reset Defaults</button>'
+        "</div>"
+        f"{sample_notice}"
+        '<div class="calc-grid">'
+        '<div class="calc-inputs">'
+        '<div class="calc-field">'
+        '<label for="calc-budget">Amount to Invest (₹) <span class="muted small">(Budget)</span></label>'
+        '<div class="calc-input-row">'
+        f'<input id="calc-budget" type="number" min="1000" step="500" value="{cfg["budget"]}" />'
+        f'<input id="calc-budget-slider" type="range" min="1000" max="{cfg["budget_max"]}" step="1000" value="{cfg["budget"]}" aria-label="Amount to invest slider" />'
+        "</div>"
+        f'<div class="btn-group calc-presets" role="group" aria-label="Quick investment amounts">{presets}</div>'
+        "</div>"
+        '<div class="calc-row-3">'
+        '<div class="calc-field">'
+        '<label for="calc-entry">Entry Price (₹) <span class="muted small">(Buy)</span></label>'
+        f'<input id="calc-entry" type="number" min="0.05" step="0.05" value="{cfg["entry"]:.2f}" />'
+        f'<span class="calc-hint">{_esc(cfg["entry_note"])}</span>'
+        "</div>"
+        '<div class="calc-field">'
+        '<label for="calc-floor" title="Price where you would exit to limit losses">Safety Stop (₹) <span class="muted small">(Exit Floor)</span></label>'
+        f'<input id="calc-floor" type="number" min="0.05" step="0.05" value="{cfg["floor"]:.2f}" />'
+        f'<span class="calc-hint" id="calc-floor-pct">{_esc(cfg["floor_note"])}</span>'
+        "</div>"
+        '<div class="calc-field">'
+        '<label for="calc-target" title="Price where you would consider taking profit">Target Price (₹) <span class="muted small">(Ceiling)</span></label>'
+        f'<input id="calc-target" type="number" min="0.05" step="0.05" value="{cfg["target"]:.2f}" />'
+        f'<span class="calc-hint" id="calc-target-pct">{_esc(cfg["target_note"])}</span>'
+        "</div>"
+        "</div>"
+        "</div>"
+        '<div class="calc-outputs">'
+        '<div id="calc-warning" class="pill neutral calc-badge" role="status" aria-live="polite">Checking setup…</div>'
+        '<div class="rr-visual" title="Compares potential net profit at Target against net loss at Safety Stop">'
+        '<div class="rr-labels"><span id="calc-rr-loss-lbl" class="down">Risk at Floor</span><span id="calc-rr-gain-lbl" class="up">Gain at Ceiling</span></div>'
+        '<div class="rr-track">'
+        '<div id="calc-rr-bar-loss" class="rr-seg loss" style="width:50%"></div>'
+        '<div id="calc-rr-bar-gain" class="rr-seg gain" style="width:50%"></div>'
+        "</div>"
+        "</div>"
+        '<div class="calc-kpi-grid">'
+        '<div class="kpi" title="Maximum whole shares affordable after buy-side fees">'
+        '<div class="kpi-label">Whole Shares <span class="muted">(Qty)</span></div>'
+        '<div class="kpi-val" id="calc-shares">—</div>'
+        '<div class="kpi-sub" id="calc-shares-sub">Includes buy fees in budget</div>'
+        "</div>"
+        '<div class="kpi" title="Cash spent on shares before fees">'
+        '<div class="kpi-label">Actual Cost <span class="muted">(₹)</span></div>'
+        '<div class="kpi-val" id="calc-cost">—</div>'
+        '<div class="kpi-sub" id="calc-cash-left">Leftover cash: —</div>'
+        "</div>"
+        '<div class="kpi" title="Indian equity delivery estimate: ₹0 brokerage, STT 0.1% each way, Stamp 0.015% buy, Exch 0.003% + SEBI 0.0001%, 18% GST, ₹15.93 DP on sell">'
+        '<div class="kpi-label">Est. Indian Buy+Sell Fees <span class="muted">(incl. ₹15.93 DP)</span></div>'
+        '<div class="kpi-val" id="calc-fees">—</div>'
+        '<div class="kpi-sub" id="calc-fees-breakdown">STT + stamp + exch/SEBI/GST + DP</div>'
+        "</div>"
+        '<div class="kpi" title="Estimated net loss if exited at Safety Stop after buy and sell fees">'
+        '<div class="kpi-label">Max Loss at Floor <span class="muted">(Net ₹ &amp; %)</span></div>'
+        '<div class="kpi-val down" id="calc-loss">—</div>'
+        '<div class="kpi-sub" id="calc-loss-sub">Includes exit fees</div>'
+        "</div>"
+        '<div class="kpi" title="Estimated net profit if exited at Target Price after buy and sell fees">'
+        '<div class="kpi-label">Target Profit at Ceiling <span class="muted">(Net ₹ &amp; %)</span></div>'
+        '<div class="kpi-val up" id="calc-gain">—</div>'
+        '<div class="kpi-sub" id="calc-gain-sub">Includes exit fees</div>'
+        "</div>"
+        '<div class="kpi" title="Rupees gained at Target for every ₹1 risked to Safety Stop (after est. fees)">'
+        '<div class="kpi-label">Potential Gain vs Drop <span class="muted">(R:R)</span></div>'
+        '<div class="kpi-val" id="calc-rr">—</div>'
+        '<div class="kpi-sub" id="calc-rr-sub">Price R:R: —</div>'
+        "</div>"
+        "</div>"
+        '<details class="details-box calc-fee-details">'
+        "<summary>Show itemized Indian delivery fee estimate (buy + sell @ entry)</summary>"
+        '<div class="fee-grid">'
+        '<div><span class="muted">Brokerage (est.)</span><strong id="fee-brok">₹0.00</strong></div>'
+        '<div><span class="muted">STT (0.1% buy + 0.1% sell)</span><strong id="fee-stt">—</strong></div>'
+        '<div><span class="muted">Stamp Duty (0.015% buy)</span><strong id="fee-stamp">—</strong></div>'
+        '<div><span class="muted">Exchange + SEBI</span><strong id="fee-exch">—</strong></div>'
+        '<div><span class="muted">GST (18% on fees)</span><strong id="fee-gst">—</strong></div>'
+        '<div><span class="muted">DP Charge (sell side)</span><strong id="fee-dp">₹15.93</strong></div>'
+        "</div>"
+        "</details>"
+        "</div>"
+        "</div>"
+        '<p class="footnote">Planning estimate only — assumes ₹0 delivery brokerage, NSE/CDSL standard rates, and ₹15.93 DP charge per sell scrip. Confirm exact contract note charges, slippage, and tax rules with your broker before acting.</p>'
+        "</section>"
+    )
 
 
 def _render_price_ruler_html(data: dict[str, Any]) -> str:
@@ -499,7 +769,7 @@ def _render_backtest_html(backtest: dict[str, Any] | None) -> str:
     ) + (f"Trend rule held stock {in_mkt:.1f}% of days." if in_mkt is not None else "Zero look-ahead.")
 
     return (
-        '<section class="card">'
+        '<section class="card" id="sec-backtest">'
         '<div class="sec-head">'
         "<div>"
         "<h2>Past Strategy Test <span class=\"muted h2-sub\">(PIT Backtest)</span></h2>"
@@ -779,6 +1049,43 @@ def render_fast_dashboard(report: dict[str, Any]) -> str:
             "</div>"
         )
 
+    # Judge scorecard bar & Trade-Plan calculator
+    judge_scorecard_html = _render_judge_scorecard_html(jg)
+    calc_cfg = _calc_defaults(data)
+    calc_html = _render_trade_calculator_html(data, calc_cfg)
+
+    # Sticky jump-navigation pill bar
+    stress_nav = (
+        '<a class="jump-pill" href="#stress-card" data-nav-target="stress-card">Stress</a>'
+        if stress
+        else '<span class="jump-pill disabled" aria-disabled="true" title="Run standard or deep mode for stress shock tests">Stress</span>'
+    )
+    mc_nav = (
+        '<a class="jump-pill" href="#mc-card" data-nav-target="mc-card">Forecast</a>'
+        if mc
+        else '<span class="jump-pill disabled" aria-disabled="true" title="Run standard or deep mode for Monte Carlo forecast">Forecast</span>'
+    )
+    shortcut_hint = (
+        'Keys: <kbd>T</kbd> Theme · <kbd>1</kbd>–<kbd>4</kbd> Stress'
+        if stress
+        else 'Key: <kbd>T</kbd> Theme'
+    )
+    jump_nav_html = (
+        '<nav class="jump-nav" aria-label="Jump to dashboard sections">'
+        '<div class="jump-pills">'
+        '<a class="jump-pill active" href="#sec-summary" data-nav-target="sec-summary">Summary</a>'
+        '<a class="jump-pill" href="#sec-price-map" data-nav-target="sec-price-map">Price Map</a>'
+        '<a class="jump-pill" href="#sec-calculator" data-nav-target="sec-calculator">Calculator</a>'
+        f"{stress_nav}"
+        f"{mc_nav}"
+        '<a class="jump-pill" href="#sec-speed" data-nav-target="sec-speed">Speed</a>'
+        '<a class="jump-pill" href="#sec-news" data-nav-target="sec-news">News</a>'
+        '<a class="jump-pill" href="#sec-word-guide" id="nav-word-guide" data-nav-target="sec-word-guide">Word Guide</a>'
+        "</div>"
+        f'<span class="jump-hints muted" aria-hidden="true">{shortcut_hint}</span>'
+        "</nav>"
+    )
+
     # Glossary rows
     glossary_html = "".join(
         f"<tr><td><strong>{_esc(plain)}</strong></td>"
@@ -787,12 +1094,20 @@ def render_fast_dashboard(report: dict[str, Any]) -> str:
         for plain, tech, desc in _GLOSSARY_ROWS
     )
 
-    # Client-side payload (strictly sanitized, no NaN/Inf, escaped for <script>)
+    # Client-side payload (strictly sanitized, finite numbers only, escaped for <script>)
     client_payload = {
         "symbol": sym,
+        "completed_date": data["completed_date"],
         "spark": data["spark"],
         "levels": data["levels"],
         "completed_close": data["completed_close"],
+        "calc_defaults": {
+            "budget": calc_cfg["budget"],
+            "entry": calc_cfg["entry"],
+            "floor": calc_cfg["floor"],
+            "target": calc_cfg["target"],
+            "has_price": calc_cfg["has_price"],
+        },
         "stress": stress,
         "mc": mc,
         "timings_ms": data["timings_ms"],
@@ -1309,6 +1624,261 @@ def render_fast_dashboard(report: dict[str, Any]) -> str:
   #tooltip .tt-title {{ font-weight: 700; margin-bottom: 2px; }}
   #tooltip .tt-line {{ opacity: 0.92; }}
   #tooltip .tt-note {{ opacity: 0.72; font-size: 11px; margin-top: 3px; }}
+  html {{
+    scroll-behavior: smooth;
+    scroll-padding-top: 66px;
+  }}
+  :focus-visible {{
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }}
+  .kpi-val, .judge-score, .rc-val, .mini-kpis strong, .fee-grid strong {{
+    font-variant-numeric: tabular-nums;
+  }}
+  .save-btn {{
+    border-color: var(--accent);
+    color: var(--accent);
+  }}
+  .save-btn:hover {{
+    background: var(--accent-soft);
+  }}
+  .jump-nav {{
+    position: sticky;
+    top: 8px;
+    z-index: 50;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 8px 12px;
+    box-shadow: var(--shadow);
+  }}
+  .jump-pills {{
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    overflow-x: auto;
+    white-space: nowrap;
+    scrollbar-width: thin;
+  }}
+  .jump-pill {{
+    display: inline-flex;
+    align-items: center;
+    padding: 5px 11px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ink);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    text-decoration: none;
+    transition: background 0.12s, border-color 0.12s, color 0.12s;
+  }}
+  .jump-pill:hover {{
+    border-color: var(--accent);
+    color: var(--accent);
+  }}
+  .jump-pill.active {{
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #06211e;
+  }}
+  :root:not([data-theme="dark"]) .jump-pill.active {{ color: #ffffff; }}
+  .jump-pill.disabled {{
+    opacity: 0.45;
+    cursor: not-allowed;
+    color: var(--muted);
+  }}
+  .jump-hints {{
+    font-size: 11px;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }}
+  kbd {{
+    display: inline-block;
+    padding: 1px 5px;
+    font: 11px/1.3 ui-monospace, SFMono-Regular, Menlo, monospace;
+    color: var(--ink);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+  }}
+  @media (max-width: 780px) {{
+    .jump-hints {{ display: none; }}
+  }}
+  .score-meter-wrap {{
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 2px 0;
+  }}
+  .score-meter-track {{
+    width: 100%;
+    height: 10px;
+    border-radius: 999px;
+    background: var(--grid);
+    border: 1px solid var(--border);
+    overflow: hidden;
+  }}
+  .score-meter-fill {{
+    height: 100%;
+    border-radius: 999px;
+    background: var(--muted);
+    transition: width 0.2s ease;
+  }}
+  .score-meter-fill.good {{ background: var(--up); }}
+  .score-meter-fill.warn {{ background: var(--fat); }}
+  .score-meter-fill.danger {{ background: var(--down); }}
+  .score-meter-scale {{
+    display: flex;
+    justify-content: space-between;
+    font-size: 10px;
+    color: var(--muted);
+  }}
+  .judge-check-summary {{
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }}
+  .judge-check-pills {{
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+  }}
+  .calc-grid {{
+    display: grid;
+    grid-template-columns: 1.05fr 1.25fr;
+    gap: 16px;
+    margin-top: 8px;
+  }}
+  @media (max-width: 820px) {{
+    .calc-grid {{ grid-template-columns: 1fr; }}
+  }}
+  .calc-inputs {{
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px 14px;
+  }}
+  .calc-field {{
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }}
+  .calc-field label {{
+    font-size: 12px;
+    font-weight: 600;
+  }}
+  .calc-field input[type="number"] {{
+    width: 100%;
+    padding: 7px 9px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--card);
+    color: var(--ink);
+    font: 13px/1.3 system-ui, sans-serif;
+    font-variant-numeric: tabular-nums;
+  }}
+  .calc-field input[type="number"]:focus {{
+    border-color: var(--accent);
+    outline: none;
+  }}
+  .calc-input-row {{
+    display: grid;
+    grid-template-columns: 140px 1fr;
+    gap: 10px;
+    align-items: center;
+  }}
+  .calc-input-row input[type="range"] {{
+    width: 100%;
+    accent-color: var(--accent);
+    cursor: pointer;
+  }}
+  .calc-row-3 {{
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+  }}
+  @media (max-width: 560px) {{
+    .calc-input-row {{ grid-template-columns: 1fr; }}
+    .calc-row-3 {{ grid-template-columns: 1fr; }}
+  }}
+  .calc-presets {{ margin-top: 2px; }}
+  .calc-hint {{
+    font-size: 11px;
+    color: var(--muted);
+    min-height: 15px;
+  }}
+  .calc-outputs {{
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }}
+  .calc-badge {{
+    width: 100%;
+    justify-content: flex-start;
+    border-radius: 8px;
+    padding: 7px 11px;
+    line-height: 1.35;
+  }}
+  .rr-visual {{
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px 10px;
+  }}
+  .rr-labels {{
+    display: flex;
+    justify-content: space-between;
+    font-size: 11px;
+    font-weight: 600;
+    margin-bottom: 5px;
+    gap: 8px;
+  }}
+  .rr-track {{
+    display: flex;
+    height: 10px;
+    border-radius: 999px;
+    overflow: hidden;
+    background: var(--grid);
+  }}
+  .rr-seg {{
+    height: 100%;
+    transition: width 0.16s ease;
+  }}
+  .rr-seg.loss {{ background: var(--down); }}
+  .rr-seg.gain {{ background: var(--up); }}
+  .calc-kpi-grid {{
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(155px, 1fr));
+    gap: 8px;
+  }}
+  .calc-kpi-grid .kpi {{ padding: 9px 11px; }}
+  .calc-kpi-grid .kpi-val {{ font-size: 15px; }}
+  .calc-fee-details {{ margin-top: 2px; }}
+  .fee-grid {{
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+    gap: 8px;
+    margin-top: 8px;
+  }}
+  .fee-grid > div {{
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 6px 9px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    font-size: 11px;
+  }}
+  .fee-grid strong {{ font-size: 13px; color: var(--ink); }}
 </style>
 </head>
 <body>
@@ -1323,11 +1893,14 @@ def render_fast_dashboard(report: dict[str, Any]) -> str:
       <span class="pill neutral" title="Analysis depth mode">Mode: {_esc(mode_label)}</span>
       <span class="pill speed" title="Total end-to-end response time">Speed: {_esc(speed_text)}</span>
       <span class="pill {mood_tone}" title="India Market Mood (Macro Regime)">Mood: {_esc(mood_label)}{_esc(mood_sub)}</span>
-      <button type="button" class="btn" id="theme-toggle" aria-label="Toggle light or dark theme">Dark / Light</button>
+      <button type="button" class="btn save-btn" id="save-html-btn" title="Download a self-contained offline .html copy (never PNG or PDF)">Save HTML</button>
+      <button type="button" class="btn" id="theme-toggle" aria-label="Toggle light or dark theme" title="Shortcut: press T">Dark / Light</button>
     </div>
   </header>
 
-  <section class="card">
+  {jump_nav_html}
+
+  <section class="card" id="sec-summary">
     <div class="sec-head">
       <div>
         <h2>At a Glance <span class="muted h2-sub">(Investor View &amp; Safety Check)</span></h2>
@@ -1346,6 +1919,7 @@ def render_fast_dashboard(report: dict[str, Any]) -> str:
           <span class="pill {j_tone}">{_esc(jg["verdict"])}</span>
           <span class="judge-score">{_esc(j_score)}</span>
         </div>
+        {judge_scorecard_html}
         <div class="small"><strong>Action:</strong> {_esc(jg["final_action"])}</div>
         <div class="small muted">{_esc(judge_line)}</div>
         <div class="judge-stats">
@@ -1360,7 +1934,7 @@ def render_fast_dashboard(report: dict[str, Any]) -> str:
     <div class="kpi-grid">{kpi_html}</div>
   </section>
 
-  <section class="card">
+  <section class="card" id="sec-price-map">
     <div class="sec-head">
       <div>
         <h2>Where Is the Price Right Now? <span class="muted h2-sub">(Price Map &amp; 90-Day Trail)</span></h2>
@@ -1372,11 +1946,12 @@ def render_fast_dashboard(report: dict[str, Any]) -> str:
     {spark_section}
   </section>
 
+  {calc_html}
   {stress_html}
   {mc_html}
   {_render_backtest_html(data["backtest"])}
 
-  <section class="card">
+  <section class="card" id="sec-speed">
     <div class="sec-head">
       <div>
         <h2>How Fast Did This Run? <span class="muted h2-sub">(Stage Response Speed)</span></h2>
@@ -1387,7 +1962,7 @@ def render_fast_dashboard(report: dict[str, Any]) -> str:
     <div class="canvas-box speed"><canvas id="speed-canvas" aria-label="Stage response speed breakdown chart"></canvas></div>
   </section>
 
-  <section class="card">
+  <section class="card" id="sec-news">
     <div class="sec-head">
       <div>
         <h2>Recent Headlines <span class="muted h2-sub">(News Context)</span></h2>
@@ -1398,8 +1973,8 @@ def render_fast_dashboard(report: dict[str, Any]) -> str:
     {_render_news_html(data)}
   </section>
 
-  <section class="card">
-    <details class="details-box" style="margin-top:0;">
+  <section class="card" id="sec-word-guide">
+    <details class="details-box" id="word-guide-details" style="margin-top:0;">
       <summary>Beginner Quick Word Guide (Plain English → Finance Term)</summary>
       <div class="table-wrap"><table class="data-table"><thead><tr>
         <th>Plain English</th><th>Finance Term</th><th>What It Means</th>
@@ -1864,12 +2439,22 @@ def render_fast_dashboard(report: dict[str, Any]) -> str:
     }});
   }}
 
+  function setStressFilter(next) {{
+    if (!stressCanvas) return;
+    const valid = {{ all: true, drops: true, history: true, upside: true }};
+    if (!valid[next]) return;
+    stressFilter = next;
+    document.querySelectorAll("[data-stress-filter]").forEach((b) => {{
+      const isMatch = (b.getAttribute("data-stress-filter") || "all") === stressFilter;
+      b.classList.toggle("active", isMatch);
+    }});
+    drawStress();
+  }}
+
   if (stressCanvas) {{
     document.querySelectorAll("[data-stress-filter]").forEach((btn) => {{
       btn.addEventListener("click", () => {{
-        stressFilter = btn.getAttribute("data-stress-filter") || "all";
-        document.querySelectorAll("[data-stress-filter]").forEach((b) => b.classList.toggle("active", b === btn));
-        drawStress();
+        setStressFilter(btn.getAttribute("data-stress-filter") || "all");
       }});
     }});
     if (posSlider) posSlider.addEventListener("input", drawStress);
@@ -2186,6 +2771,229 @@ def render_fast_dashboard(report: dict[str, Any]) -> str:
     }});
   }}
 
+  // ---------------- 5. Trade-Plan / What-If Calculator ----------------
+  const INDIAN_FEES = {{
+    brokerage: 0,
+    stt: 0.001,
+    exchange: 0.00003,
+    sebi: 0.000001,
+    stamp: 0.00015,
+    gst: 0.18,
+    dp: 15.93,
+  }};
+  const calcBudget = document.getElementById("calc-budget");
+  const calcBudgetSlider = document.getElementById("calc-budget-slider");
+  const calcEntry = document.getElementById("calc-entry");
+  const calcFloor = document.getElementById("calc-floor");
+  const calcTarget = document.getElementById("calc-target");
+  const calcReset = document.getElementById("calc-reset");
+
+  function setText(id, text) {{
+    const el = document.getElementById(id);
+    if (el) el.textContent = text;
+  }}
+
+  function readPos(el) {{
+    if (!el) return null;
+    const v = Number(el.value);
+    return (typeof v === "number" && Number.isFinite(v) && v > 0) ? v : null;
+  }}
+
+  function calcSideFees(qty, price, isBuy) {{
+    if (!Number.isFinite(qty) || qty <= 0 || !Number.isFinite(price) || price <= 0) {{
+      return {{ brokerage: 0, stt: 0, stamp: 0, exch: 0, sebi: 0, gst: 0, dp: 0, total: 0 }};
+    }}
+    const val = qty * price;
+    const brokerage = val * INDIAN_FEES.brokerage;
+    const exch = val * INDIAN_FEES.exchange;
+    const sebi = val * INDIAN_FEES.sebi;
+    const gst = (brokerage + exch + sebi) * INDIAN_FEES.gst;
+    const stt = val * INDIAN_FEES.stt;
+    const stamp = isBuy ? (val * INDIAN_FEES.stamp) : 0;
+    const dp = isBuy ? 0 : INDIAN_FEES.dp;
+    const total = brokerage + exch + sebi + gst + stt + stamp + dp;
+    return {{ brokerage, stt, stamp, exch, sebi, gst, dp, total }};
+  }}
+
+  function updateCalc() {{
+    if (!calcBudget || !calcEntry || !calcFloor || !calcTarget) return;
+    const budget = readPos(calcBudget);
+    const entry = readPos(calcEntry);
+    const floor = readPos(calcFloor);
+    const target = readPos(calcTarget);
+    const warnEl = document.getElementById("calc-warning");
+    const lossBar = document.getElementById("calc-rr-bar-loss");
+    const gainBar = document.getElementById("calc-rr-bar-gain");
+
+    if (entry !== null && floor !== null) {{
+      const fp = ((floor / entry) - 1) * 100;
+      setText("calc-floor-pct", fmtPct(fp, 1, true) + " vs entry");
+    }}
+    if (entry !== null && target !== null) {{
+      const tp = ((target / entry) - 1) * 100;
+      setText("calc-target-pct", fmtPct(tp, 1, true) + " vs entry");
+    }}
+
+    const setBadge = (tone, msg) => {{
+      if (!warnEl) return;
+      warnEl.className = "pill " + tone + " calc-badge";
+      warnEl.textContent = msg;
+    }};
+
+    if (budget === null || entry === null || floor === null || target === null) {{
+      ["calc-shares", "calc-cost", "calc-fees", "calc-loss", "calc-gain", "calc-rr"].forEach((id) => setText(id, "—"));
+      setBadge("danger", "Enter positive ₹ values for Budget, Entry, Safety Stop, and Target.");
+      return;
+    }}
+
+    if (floor >= entry || target <= entry) {{
+      ["calc-shares", "calc-cost", "calc-fees", "calc-loss", "calc-gain", "calc-rr"].forEach((id) => setText(id, "—"));
+      setText("calc-shares-sub", "Fix stop/target order");
+      setText("calc-rr-sub", "Stop < Entry < Target required");
+      if (lossBar) lossBar.style.width = "50%";
+      if (gainBar) gainBar.style.width = "50%";
+      setBadge("danger", "Check levels: Safety Stop must be below Entry and Target must be above Entry.");
+      return;
+    }}
+
+    let shares = Math.floor(budget / entry);
+    while (shares > 0 && (shares * entry + calcSideFees(shares, entry, true).total) > budget) {{
+      shares -= 1;
+    }}
+
+    const actualCost = shares * entry;
+    const buyF = calcSideFees(shares, entry, true);
+    const sellAtEntry = calcSideFees(shares, entry, false);
+    const sellAtFloor = calcSideFees(shares, floor, false);
+    const sellAtTarget = calcSideFees(shares, target, false);
+    const rtFees = buyF.total + sellAtEntry.total;
+    const cashLeft = Math.max(0, budget - actualCost - buyF.total);
+
+    setText("calc-shares", shares.toLocaleString("en-IN"));
+    setText("calc-shares-sub", shares > 0 ? "Fits budget incl. buy fees" : "Budget below 1 share + fees");
+    setText("calc-cost", fmtInr(actualCost, 2));
+    setText("calc-cash-left", "Leftover cash: " + fmtInr(cashLeft, 2));
+    setText("calc-fees", shares > 0 ? fmtInr(rtFees, 2) : "₹0.00");
+    setText("calc-fees-breakdown", shares > 0
+      ? ("Buy " + fmtInr(buyF.total, 2) + " · Sell " + fmtInr(sellAtEntry.total, 2) + " (incl. ₹15.93 DP)")
+      : "No shares sized");
+
+    setText("fee-brok", fmtInr(buyF.brokerage + sellAtEntry.brokerage, 2));
+    setText("fee-stt", fmtInr(buyF.stt + sellAtEntry.stt, 2));
+    setText("fee-stamp", fmtInr(buyF.stamp, 2));
+    setText("fee-exch", fmtInr(buyF.exch + buyF.sebi + sellAtEntry.exch + sellAtEntry.sebi, 2));
+    setText("fee-gst", fmtInr(buyF.gst + sellAtEntry.gst, 2));
+    setText("fee-dp", shares > 0 ? fmtInr(INDIAN_FEES.dp, 2) : "₹0.00");
+
+    if (shares === 0) {{
+      setText("calc-loss", "₹0.00 (0.0%)");
+      setText("calc-gain", "₹0.00 (0.0%)");
+      setText("calc-loss-sub", "Needs at least 1 share");
+      setText("calc-gain-sub", "Needs at least 1 share");
+      setText("calc-rr", "—");
+      setText("calc-rr-sub", "Price R:R: " + ((target - entry) / (entry - floor)).toFixed(2) + "×");
+      if (lossBar) lossBar.style.width = "50%";
+      if (gainBar) gainBar.style.width = "50%";
+      setBadge("warn", "Budget is too small to buy 1 whole share plus buy-side Indian charges.");
+      return;
+    }}
+
+    const grossLoss = (entry - floor) * shares;
+    const grossGain = (target - entry) * shares;
+    const netLoss = grossLoss + buyF.total + sellAtFloor.total;
+    const netGain = grossGain - buyF.total - sellAtTarget.total;
+    const lossPct = actualCost > 0 ? (netLoss / actualCost) * 100 : 0;
+    const gainPct = actualCost > 0 ? (netGain / actualCost) * 100 : 0;
+    const priceRR = (target - entry) / (entry - floor);
+    const netRR = netLoss > 0 ? (netGain / netLoss) : null;
+
+    setText("calc-loss", "-" + fmtInr(netLoss, 0) + " (" + fmtPct(-lossPct, 1, false) + ")");
+    setText("calc-loss-sub", "Price drop " + fmtInr(grossLoss, 0) + " + fees " + fmtInr(buyF.total + sellAtFloor.total, 0));
+    setText("calc-gain", (netGain >= 0 ? "+" : "") + fmtInr(netGain, 0) + " (" + fmtPct(gainPct, 1, true) + ")");
+    setText("calc-gain-sub", "Price gain " + fmtInr(grossGain, 0) + " − fees " + fmtInr(buyF.total + sellAtTarget.total, 0));
+    setText("calc-rr", netRR !== null ? (netRR.toFixed(2) + "×") : "—");
+    setText("calc-rr-sub", "Price R:R: " + priceRR.toFixed(2) + "× (before fees)");
+
+    if (netGain > 0 && netLoss > 0) {{
+      const totalBar = netLoss + netGain;
+      const lossW = Math.max(12, Math.min(88, (netLoss / totalBar) * 100));
+      if (lossBar) lossBar.style.width = lossW.toFixed(1) + "%";
+      if (gainBar) gainBar.style.width = (100 - lossW).toFixed(1) + "%";
+      setText("calc-rr-loss-lbl", "Risk -" + fmtInr(netLoss, 0));
+      setText("calc-rr-gain-lbl", "Gain +" + fmtInr(netGain, 0));
+    }} else {{
+      if (lossBar) lossBar.style.width = "88%";
+      if (gainBar) gainBar.style.width = "12%";
+      setText("calc-rr-loss-lbl", "Risk -" + fmtInr(netLoss, 0));
+      setText("calc-rr-gain-lbl", "Net after fees " + fmtInr(netGain, 0));
+    }}
+
+    const lv = DATA.levels || {{}};
+    let chPct = null;
+    if (typeof lv.s1 === "number" && typeof lv.r1 === "number" && lv.r1 > lv.s1) {{
+      chPct = ((entry - lv.s1) / (lv.r1 - lv.s1)) * 100;
+    }}
+    const nearCeiling = (chPct !== null && chPct >= 80) ||
+      (typeof lv.r1 === "number" && lv.r1 > 0 && entry >= lv.r1 * 0.97 && entry <= lv.r1 * 1.01);
+    const lowRR = netRR === null || netRR < 1.2;
+
+    const rrLabel = netRR !== null ? netRR.toFixed(2) + "×" : "—";
+    if (netGain <= 0) {{
+      setBadge("danger", "Estimated buy+sell fees wipe out the entire target profit — widen Target or adjust size.");
+    }} else if (lowRR && nearCeiling) {{
+      setBadge("danger", "Caution: R:R is below 1.2× (" + rrLabel + ") and Entry sits near the 20-day Ceiling (R1).");
+    }} else if (lowRR) {{
+      setBadge("warn", "Low Gain vs Drop (R:R " + rrLabel + " < 1.20×): consider waiting for a lower Entry or tighter plan.");
+    }} else if (nearCeiling) {{
+      setBadge("warn", "Entry is near the 20-day Ceiling (R1) — sellers often take profit near this zone.");
+    }} else if (rtFees > grossGain * 0.25) {{
+      setBadge("warn", "Fees absorb over 25% of price gain — check ₹15.93 DP impact on small positions.");
+    }} else {{
+      setBadge("good", "Balanced plan: R:R " + rrLabel + " (≥ 1.20×) with headroom below Ceiling — confirm quote with broker.");
+    }}
+  }}
+
+  if (calcBudget && calcBudgetSlider) {{
+    calcBudget.addEventListener("input", () => {{
+      const v = readPos(calcBudget);
+      if (v !== null) {{
+        if (v > Number(calcBudgetSlider.max)) calcBudgetSlider.max = String(Math.ceil(v / 50000) * 50000);
+        calcBudgetSlider.value = String(Math.max(Number(calcBudgetSlider.min), Math.round(v)));
+      }}
+      updateCalc();
+    }});
+    calcBudgetSlider.addEventListener("input", () => {{
+      calcBudget.value = calcBudgetSlider.value;
+      updateCalc();
+    }});
+    document.querySelectorAll(".calc-preset").forEach((btn) => {{
+      btn.addEventListener("click", () => {{
+        const amt = Number(btn.getAttribute("data-budget"));
+        if (Number.isFinite(amt) && amt > 0) {{
+          calcBudget.value = String(amt);
+          if (amt > Number(calcBudgetSlider.max)) calcBudgetSlider.max = String(amt);
+          calcBudgetSlider.value = String(amt);
+          updateCalc();
+        }}
+      }});
+    }});
+  }}
+  [calcEntry, calcFloor, calcTarget].forEach((el) => {{
+    if (el) el.addEventListener("input", updateCalc);
+  }});
+  if (calcReset && DATA.calc_defaults) {{
+    calcReset.addEventListener("click", () => {{
+      const d = DATA.calc_defaults;
+      if (calcBudget) calcBudget.value = String(d.budget);
+      if (calcBudgetSlider) calcBudgetSlider.value = String(d.budget);
+      if (calcEntry) calcEntry.value = Number(d.entry).toFixed(2);
+      if (calcFloor) calcFloor.value = Number(d.floor).toFixed(2);
+      if (calcTarget) calcTarget.value = Number(d.target).toFixed(2);
+      updateCalc();
+    }});
+  }}
+
+  // ---------------- 6. Theme Toggle & Safe HTML Snapshot ----------------
   function redrawAll() {{
     drawSpark();
     drawStress();
@@ -2193,12 +3001,125 @@ def render_fast_dashboard(report: dict[str, Any]) -> str:
     drawSpeed();
   }}
 
+  function toggleTheme() {{
+    const next = isDark() ? "light" : "dark";
+    root.setAttribute("data-theme", next);
+    if (THEME_BTN) THEME_BTN.textContent = next === "dark" ? "Light Mode" : "Dark Mode";
+    redrawAll();
+  }}
+
   if (THEME_BTN) {{
-    THEME_BTN.addEventListener("click", () => {{
-      const next = isDark() ? "light" : "dark";
-      root.setAttribute("data-theme", next);
-      THEME_BTN.textContent = next === "dark" ? "Light Mode" : "Dark Mode";
-      redrawAll();
+    THEME_BTN.addEventListener("click", toggleTheme);
+  }}
+
+  const VOID_TAGS = {{ area: 1, base: 1, br: 1, col: 1, hr: 1, input: 1, link: 1, meta: 1, source: 1, wbr: 1 }};
+  function escAttr(s) {{
+    return String(s).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  }}
+  function escText(s) {{
+    return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  }}
+  function serializeNode(node) {{
+    if (node.nodeType === 3) {{
+      const pTag = node.parentNode && node.parentNode.tagName ? node.parentNode.tagName.toUpperCase() : "";
+      if (pTag === "SCRIPT" || pTag === "STYLE") return node.nodeValue || "";
+      if (node.parentNode && node.parentNode.id === "save-html-btn") return "Save HTML";
+      return escText(node.nodeValue || "");
+    }}
+    if (node.nodeType === 8) return "";
+    if (node.nodeType !== 1) return "";
+    const tag = node.tagName.toLowerCase();
+    let out = "<" + tag;
+    const attrs = node.attributes;
+    let hasValue = false;
+    for (let i = 0; i < attrs.length; i++) {{
+      const a = attrs[i];
+      if (tag === "input" && a.name === "value") {{
+        out += ' value="' + escAttr(node.value) + '"';
+        hasValue = true;
+      }} else {{
+        out += " " + a.name + '="' + escAttr(a.value) + '"';
+      }}
+    }}
+    if (tag === "input" && !hasValue && node.value !== undefined) {{
+      out += ' value="' + escAttr(node.value) + '"';
+    }}
+    if (VOID_TAGS[tag]) return out + " />";
+    out += ">";
+    const children = node.childNodes;
+    for (let i = 0; i < children.length; i++) {{
+      out += serializeNode(children[i]);
+    }}
+    return out + "</" + tag + ">";
+  }}
+  function serializeHtmlDoc() {{
+    return "<!doctype html>\\n" + serializeNode(document.documentElement);
+  }}
+
+  const SAVE_BTN = document.getElementById("save-html-btn");
+  if (SAVE_BTN) {{
+    SAVE_BTN.addEventListener("click", () => {{
+      const rawSym = String(DATA.symbol || "stock").replace(/[^a-zA-Z0-9_-]+/g, "_");
+      const dateTag = String(DATA.completed_date || "snapshot").replace(/[^0-9-]+/g, "");
+      const fileName = "atlas_" + rawSym.toLowerCase() + "_" + (dateTag || "snapshot") + ".html";
+      const blob = new Blob([serializeHtmlDoc()], {{ type: "text/html;charset=utf-8" }});
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.setAttribute("href", url);
+      link.setAttribute("download", fileName);
+      link.style.display = "none";
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      SAVE_BTN.textContent = "Saved .html";
+      setTimeout(() => {{ SAVE_BTN.textContent = "Save HTML"; }}, 1800);
+    }});
+  }}
+
+  // ---------------- 7. Keyboard Shortcuts & Jump-Nav ----------------
+  const STRESS_KEYS = {{ "1": "all", "2": "drops", "3": "history", "4": "upside" }};
+  document.addEventListener("keydown", (ev) => {{
+    if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    const target = ev.target;
+    const tag = target && target.tagName ? target.tagName.toUpperCase() : "";
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || (target && target.isContentEditable)) return;
+    if (ev.key === "t" || ev.key === "T") {{
+      ev.preventDefault();
+      toggleTheme();
+      return;
+    }}
+    if (STRESS_KEYS[ev.key] && stressCanvas) {{
+      ev.preventDefault();
+      setStressFilter(STRESS_KEYS[ev.key]);
+    }}
+  }});
+
+  const navLinks = Array.from(document.querySelectorAll(".jump-pill[data-nav-target]"));
+  function markNav(id) {{
+    navLinks.forEach((lnk) => {{
+      lnk.classList.toggle("active", lnk.getAttribute("data-nav-target") === id);
+    }});
+  }}
+  navLinks.forEach((lnk) => {{
+    lnk.addEventListener("click", () => {{
+      const targetId = lnk.getAttribute("data-nav-target");
+      if (targetId) markNav(targetId);
+      if (targetId === "sec-word-guide") {{
+        const det = document.getElementById("word-guide-details");
+        if (det) det.open = true;
+      }}
+    }});
+  }});
+  if (typeof IntersectionObserver === "function" && navLinks.length) {{
+    const obs = new IntersectionObserver((entries) => {{
+      entries.forEach((en) => {{
+        if (en.isIntersecting && en.target.id) markNav(en.target.id);
+      }});
+    }}, {{ rootMargin: "-25% 0px -65% 0px" }});
+    navLinks.forEach((lnk) => {{
+      const sec = document.getElementById(lnk.getAttribute("data-nav-target") || "");
+      if (sec) obs.observe(sec);
     }});
   }}
 
@@ -2207,6 +3128,7 @@ def render_fast_dashboard(report: dict[str, Any]) -> str:
     clearTimeout(resizeTimer);
     resizeTimer = setTimeout(redrawAll, 60);
   }});
+  updateCalc();
   redrawAll();
 }})();
 </script>
