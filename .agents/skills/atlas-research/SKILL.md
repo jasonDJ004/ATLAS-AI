@@ -46,6 +46,8 @@ PY
 
 Keep `order_flow=None` unless a verified live broker WebSocket tick feed is connected (never fabricate per-second buy/sell counts). Put full IST timestamps in `source`, and an ISO `YYYY-MM-DD` string in `as_of`.
 
+**Beginner-friendly UI & graph standard (`.agents/rules/plain-language-ui.md`):** On every HTML dashboard and report, lead with plain-English labels (keeping finance terms in muted sub-labels/tooltips), show **"What Matters to You"** vs **"What the Company Is Trying to Do"** plus top ranked price-moving drivers, keep all exact `₹` figures/scenarios (optimize, never trim), and ensure every 2D Canvas chart has clear units, hover tooltips, clickable legend/mode toggles, direct callout markers, and spacious dark/light readability.
+
 For historical events, run `historical_scenarios` on the saved stock, sector and market series. Report the walk-forward baselines, gaps and realized reactions separately from scenarios. Use `engine.seconds` only for explicitly requested one-second monitoring with an authorized feed. See `docs/historical-scenarios.md`.
 
 ## 3. Debate & Mandatory Judge Audit
