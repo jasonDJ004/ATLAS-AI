@@ -6,6 +6,16 @@ Use ATLAS in Codex, Claude Code or Google Antigravity. Your chat client supplies
 
 [Try the demo](#try-atlas-without-a-broker-account) · [Set up your daily brief](docs/daily.md) · [Connect a broker](docs/mcp.md) · [Privacy](SECURITY.md)
 
+## Read the dashboard
+
+**ATLAS Reader** gives you the short version first. It uses the figures already in the report and needs no extra API key.
+
+- **Daily portfolio** shows how much you gained or lost since the previous close and which holdings made the biggest difference. “Since purchase” compares the value with what you paid.
+- **Stock research** starts with the closing price, business results, a risk and the next checks. Open a question to see the evidence, or choose **Show all details** for the full report.
+- **Safety review** keeps the decision and warnings in view. The score measures the quality of the evidence. It cannot tell you how likely the stock is to rise.
+
+You can also ask Reader to explain an existing report in chat. Reader has read-only access and cannot change the decision.
+
 ## What can I ask?
 
 | Ask ATLAS | What you get |

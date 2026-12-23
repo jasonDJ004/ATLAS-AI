@@ -235,3 +235,20 @@ def test_ignores_future_and_flags_old_sessions(sample, monkeypatch):
     assert any(
         "three calendar days" in msg for msg in daily.brief(db, config)["warnings"]
     )
+
+
+def test_daily_reader_and_alerts(sample):
+    result = daily.brief(*sample)
+    summary = result["reader"]
+    assert summary["headline"] == "Your portfolio rose by ₹20.00 (5.00%)."
+    assert "ALPHA added ₹30.00" in summary["detail"]
+    assert "BETA reduced the total by ₹10.00" in summary["detail"]
+    assert daily.describe(result).startswith(summary["headline"])
+    first, second = result["alerts"]
+    assert "from ₹100.00 to ₹110.00" in first["explanation"]
+    assert "2.50 times" in first["explanation"]
+    assert "20-session high of ₹102.00" in first["explanation"]
+    assert "Crossed below ₹90" in second["explanation"]
+    public = daily.brief(*sample, include_portfolio=False)["reader"]
+    assert "1 stock rose and 1 fell" in public["headline"]
+    assert "BETA" not in str(public)

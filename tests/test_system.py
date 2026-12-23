@@ -112,7 +112,7 @@ def test_read_only():
 
 def test_agents():
     agents = list((ROOT / ".codex/agents").glob("*.toml"))
-    assert {path.stem for path in agents} == {"oracle", "sentinel", "judge"}
+    assert {path.stem for path in agents} == {"oracle", "sentinel", "judge", "reader"}
     for path in agents:
         config = tomllib.loads(path.read_text())
         assert (

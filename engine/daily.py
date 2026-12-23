@@ -9,6 +9,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 from . import market_data
+from .reader import daily_summary, alert_explanation
 from .data_provider import now, verified, IST
 from .market_router import normalize_symbol
 from .portfolio import holdings, summary
@@ -246,7 +247,9 @@ def brief(
         if path and checked(path).exists():
             book = holdings(path, exchange="NSE")
         if not book:
-            warnings.append("No holdings configured for this profile.")
+            warnings.append(
+                "No holdings configured for this profile. Showing the market instead."
+            )
     concentration = _threshold(settings.get("concentration_pct", 25))
     if concentration > 100:
         raise ValueError("Invalid concentration threshold")
@@ -285,7 +288,13 @@ def brief(
         row = rows[s]
         signals = _signals(row, move, multiple, bands.get(s, {}))
         if signals:
-            hits.append({"symbol": s, "reasons": signals})
+            hits.append(
+                dict(
+                    symbol=s,
+                    reasons=signals,
+                    explanation=alert_explanation(dict(row, signals=signals)),
+                )
+            )
         tracked.append(
             dict(
                 row,
@@ -301,21 +310,25 @@ def brief(
     if portfolio:
         # Revalue today's book at each close. Never fill a missing price with zero.
         portfolio["trend"] = [
-            sum(prices[s][day][0] * pos["quantity"] for s, pos in book.items())
-            if all(day in prices.get(s, {}) for s in book)
-            else None
+            (
+                sum(prices[s][day][0] * pos["quantity"] for s, pos in book.items())
+                if all(day in prices.get(s, {}) for s in book)
+                else None
+            )
             for day in reversed(days)
         ]
     if portfolio and portfolio["impact"] is None:
-        warnings.append("Incomplete marks. Missing portfolio metrics are withheld.")
-    return dict(
+        warnings.append(
+            "Some prices are missing. Totals that need them are unavailable."
+        )
+    result = dict(
         generated=at.isoformat(),
         include_portfolio=include_portfolio,
         session=days[0] if days else None,
         previous_session=days[1] if len(days) > 1 else None,
         dates=list(reversed(days)),
         sources=list(dict.fromkeys(source for _, source in sessions)),
-        basis="Historical NSE EQ · unadjusted INR · stored dates may have gaps · not live or a trade recommendation",
+        basis="Stored NSE closing prices in rupees. No live feed or adjustments for splits and dividends. Dates may be missing. Research only.",
         thresholds=dict(move_pct=move, volume_multiple=multiple),
         watchlist=selected,
         tracked=tracked,
@@ -342,11 +355,16 @@ def brief(
         calendar=_agenda(settings.get("calendar", []), at.date()),
         warnings=warnings,
     )
+    result["reader"] = daily_summary(result)
+    return result
 
 
 def describe(report):
     b = report["breadth"]
+    reader = report.get("reader") or daily_summary(report)
     lines = [
+        reader["headline"],
+        reader["detail"],
         report["basis"],
         f'{report["session"] or "No session"} vs {report["previous_session"] or "unavailable"}',
     ]
@@ -355,18 +373,13 @@ def describe(report):
         fresh = report.get("broker")
         if fresh and not fresh["missing"]:
             lines.append(
-                f'Broker marks {fresh["oldest"]} to {fresh["newest"]} · ₹{fresh["value"]:,.2f} · unrealized ₹{fresh["pnl"]:+,.2f}'
+                f'Broker marks {fresh["oldest"]} to {fresh["newest"]} · ₹{fresh["value"]:,.2f} · gain or loss since purchase ₹{fresh["pnl"]:+,.2f}'
             )
         lines.append(
-            f'Stored holdings value ₹{p["value"]:,.2f} · unrealized ₹{p["pnl"]:+,.2f}'
+            f'Value at the close ₹{p["value"]:,.2f} · gain or loss since purchase ₹{p["pnl"]:+,.2f}'
             if p["value"] is not None
             else "Incomplete holdings coverage"
         )
-        if p["impact"] is not None:
-            lines.append(f'Estimated move at unchanged quantities ₹{p["impact"]:+,.2f}')
-            ordered = sorted(p["holdings"], key=lambda s: p["holdings"][s]["impact"])
-            for s in dict.fromkeys([ordered[0], ordered[-1]]):
-                lines.append(f'{s} contribution ₹{p["holdings"][s]["impact"]:+,.2f}')
         if p["stress"]:
             lines.append(
                 f'10% fall across holdings · hypothetical loss ₹{p["stress"]["market_10"]["loss"]:,.2f}'
@@ -380,12 +393,13 @@ def describe(report):
     lines.append(
         f'Market · {b["advances"]} up · {b["declines"]} down · {b["flat"]} flat · {b["unmatched"]} without prior close'
     )
+    lines.append("Holdings and watchlist" if p else "Watchlist")
     for row in report["tracked"]:
         delta = row["change_pct"]
         lines.append(
             f'{row["symbol"]} ₹{row["close"]:,.2f} '
             + (f"{delta:+.2f}%" if delta is not None else "—")
-            + "".join(" · " + s for s in row["signals"])
+            + (" · " + alert_explanation(row) if row["signals"] else "")
         )
     for key, label in [
         ("gainers", "Gainers"),

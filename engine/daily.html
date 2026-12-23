@@ -227,6 +227,20 @@
         background: var(--tint);
         color: var(--ink);
       }
+      #daily-read {
+        margin: 10px 0 18px;
+      }
+      #daily-read h1 {
+        font-weight: 650;
+        font-size: clamp(21px, 3vw, 28px);
+        line-height: 1.28;
+      }
+      #daily-read p {
+        font-size: 14px;
+        margin-top: 5px;
+        max-width: 76ch;
+        color: var(--muted);
+      }
       #dates {
         margin-bottom: 12px;
       }
@@ -672,6 +686,10 @@
       <div id="content" hidden>
         <div id="dates"></div>
         <p id="marks"></p>
+        <div id="daily-read" aria-live="polite">
+          <h1 id="read-head"></h1>
+          <p id="read-why"></p>
+        </div>
         <section class="panel" id="hero">
           <div id="summary"></div>
           <div id="trend" hidden>
@@ -690,7 +708,8 @@
               aria-valuemin="1"
             ></canvas>
             <div class="row">
-              <small id="start"></small><small>Same shares throughout</small
+              <small id="start"></small
+              ><small>Current shares at past prices</small
               ><small id="end"></small>
             </div>
           </div>
@@ -731,7 +750,7 @@
           <aside class="grid">
             <section class="panel" id="risk">
               <div class="row">
-                <h2>Market drop</h2>
+                <h2>If the market falls</h2>
                 <b id="shock"></b>
               </div>
               <input
@@ -743,7 +762,7 @@
                 aria-label="Hypothetical market drop in percent"
               />
               <div class="row">
-                <small>Estimated loss</small
+                <small>You could lose</small
                 ><span class="down" id="loss"></span>
               </div>
               <p id="flags"></p>
@@ -1005,12 +1024,12 @@
         $("summary").children[1].id = "value";
         stats.append(
           metric(
-            "Last move",
+            "Since the previous close",
             amount(p.impact),
             pct(p.impact_pct),
             sign(p.impact),
           ),
-          metric("Unrealized P&L", amount(p.pnl), pct(p.pnl_pct), sign(p.pnl)),
+          metric("Since purchase", amount(p.pnl), pct(p.pnl_pct), sign(p.pnl)),
         );
         trend(d);
         put(
@@ -1036,10 +1055,13 @@
         put(
           "flags",
           p.concentrated.length
-            ? "At least " +
+            ? p.concentrated.map(ticker).join(", ") +
+                (p.concentrated.length === 1
+                  ? " makes up "
+                  : " each make up ") +
+                "at least " +
                 p.concentration_limit_pct +
-                "% each · " +
-                p.concentrated.map(ticker).join(", ")
+                "% of your portfolio."
             : "Each holding is below " + p.concentration_limit_pct + "%.",
         );
         for (const id of ["largest", "sector"])
@@ -1072,7 +1094,7 @@
             el("b", ticker(a.symbol)),
             el("b", pct(delta), sign(delta)),
           );
-          item.append(title, el("p", a.reasons.join(" · ")));
+          item.append(title, el("p", a.explanation || a.reasons.join(" · ")));
           (i < 2 ? $("alerts") : more).append(item);
         });
         if (d.alerts.length > 2) $("alerts").append(more);
@@ -1127,7 +1149,7 @@
           drivers: () =>
             table(
               $("positions"),
-              ["Stock", "Value", "Move", "P&L"],
+              ["Stock", "Value", "Change", "Gain/loss"],
               holdings.map(([s, h]) => [
                 twoLines(ticker(s), h.quantity + " × " + money(h.price)),
                 twoLines(money(h.value), weight(h.weight)),
@@ -1142,12 +1164,12 @@
                 "Stock",
                 "Trend",
                 "Close",
-                "1 date",
-                "5 dates",
-                "20 dates",
-                "Vol ×",
-                "Support",
-                "Resistance",
+                "1 session",
+                "5 sessions",
+                "20 sessions",
+                "Volume vs average",
+                "Price floor",
+                "Price ceiling",
               ],
               d.tracked.map((r) => [
                 ticker(r.symbol),
@@ -1243,7 +1265,7 @@
         put(
           "dates",
           d.session
-            ? "NSE · Stored close " +
+            ? "NSE closing prices · " +
                 day(d.session, true) +
                 (d.previous_session
                   ? " compared with " + day(d.previous_session, true)
@@ -1251,6 +1273,11 @@
             : "No stored prices",
         );
         put("warning", d.warnings.join("  ·  "));
+        $("daily-read").hidden = !d.reader;
+        if (d.reader) {
+          put("read-head", d.reader.headline);
+          put("read-why", d.reader.detail);
+        }
         $("move").placeholder = d.thresholds.move_pct;
         $("multiple").placeholder = d.thresholds.volume_multiple;
         $("include").checked = d.include_portfolio;
@@ -1260,7 +1287,7 @@
             "marks",
             "Broker value " +
               money(d.broker.value) +
-              " · Unrealized " +
+              " · Gain or loss since purchase " +
               amount(d.broker.pnl) +
               " · " +
               d.broker.oldest +
