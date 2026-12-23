@@ -304,6 +304,7 @@ def _normalize_report(report: Mapping[str, Any]) -> dict[str, Any]:
         "intraday_ref": _finite_float(report.get("intraday_ref")),
         "provider": _clean_text(report.get("provider") or "unknown", 64),
         "delayed": bool(report.get("delayed", True)),
+        "stale": bool(report.get("stale")),
         "bars_completed": int(_finite_float(report.get("bars_completed")) or 0),
         "spark": _extract_spark(report.get("spark")),
         "levels": {
@@ -851,6 +852,8 @@ def render_fast_dashboard(report: dict[str, Any]) -> str:
         if data["delayed"]
         else '<span class="pill good" title="Feed marked non-delayed at observation time">Observed Quote</span>'
     )
+    if data["stale"]:
+        delay_badge = '<span class="pill danger">Outdated price · Wait for fresh data</span>'
     mood_label = data["regime"]["plain_label"] or "Market Mood Unknown"
     mood_tone = _regime_tone(data["regime"]["regime"])
     mood_score = data["regime"]["score"]
@@ -904,7 +907,7 @@ def render_fast_dashboard(report: dict[str, Any]) -> str:
             "Intraday Ref",
             "Delayed quote check",
             _fmt_inr(data["intraday_ref"]),
-            "Delayed public ref" if data["delayed"] else "Observed ref",
+            "Outdated price" if data["stale"] else "Delayed public ref" if data["delayed"] else "Observed ref",
         ),
         (
             "Yearly Price Swing",

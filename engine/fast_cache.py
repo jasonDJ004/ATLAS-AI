@@ -7,7 +7,7 @@ and zero secret handling. Designed for ATLAS-AI's fast equity research pipeline.
 from __future__ import annotations
 
 from collections import OrderedDict
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Hashable, Mapping
 from dataclasses import dataclass, field
 import math
 import threading
@@ -49,8 +49,8 @@ class FastTTLCache:
         self._max_entries = max_entries
         self._default_ttl_s = ttl
         self._lock = threading.RLock()
-        self._items: OrderedDict[str, _CacheEntry] = OrderedDict()
-        self._inflight: dict[str, _InFlight] = {}
+        self._items: OrderedDict[Hashable, _CacheEntry] = OrderedDict()
+        self._inflight: dict[Hashable, _InFlight] = {}
         self._hits = 0
         self._misses = 0
         self._stale_hits = 0
@@ -58,7 +58,7 @@ class FastTTLCache:
 
     def _get_locked(
         self,
-        key: str,
+        key: Hashable,
         *,
         allow_stale_s: float = 0.0,
         now: float | None = None,
@@ -100,13 +100,19 @@ class FastTTLCache:
             self._misses += 1
         return False, None, False, age_ms
 
-    def get(self, key: str, *, allow_stale_s: float = 0.0) -> Any | None:
+    def get(self, key: Hashable, *, allow_stale_s: float = 0.0) -> Any | None:
         """Return cached value if fresh, or stale within ``allow_stale_s`` grace."""
         with self._lock:
             found, value, _, _ = self._get_locked(key, allow_stale_s=allow_stale_s)
             return value if found else None
 
-    def set(self, key: str, value: Any, ttl_s: float | None = None) -> None:
+    def probe_fresh(self, key: Hashable) -> Any | None:
+        """Fast path before worker dispatch. Only the eventual leader counts a miss."""
+        with self._lock:
+            found, value, _, _ = self._get_locked(key, count_miss=False)
+            return value if found else None
+
+    def set(self, key: Hashable, value: Any, ttl_s: float | None = None) -> None:
         """Insert or update a cached value with LRU eviction over ``max_entries``."""
         ttl = self._default_ttl_s if ttl_s is None else float(ttl_s)
         if not math.isfinite(ttl) or ttl < 0.0:
@@ -124,7 +130,7 @@ class FastTTLCache:
                     self._items.popitem(last=False)
                     self._evictions += 1
 
-    def delete(self, key: str) -> bool:
+    def delete(self, key: Hashable) -> bool:
         """Remove ``key`` if present and return whether it existed."""
         with self._lock:
             return self._items.pop(key, _MISSING) is not _MISSING
@@ -152,7 +158,7 @@ class FastTTLCache:
 
     def _call_with_dedup(
         self,
-        key: str,
+        key: Hashable,
         fn: Callable[[], T],
         *,
         ttl_s: float,
@@ -248,7 +254,7 @@ GLOBAL_CACHE = FastTTLCache()
 
 
 def cached_call(
-    key: str,
+    key: Hashable,
     fn: Callable[[], T],
     *,
     ttl_s: float = 60.0,
@@ -350,7 +356,7 @@ def compact_plain_brief(report: dict[str, Any]) -> str:
     close_str = _fmt_inr(data.get("completed_close"), decimals=2)
 
     intraday_ref = _finite_float(data.get("intraday_ref"))
-    ref_suffix = f" | Live Ref: {_fmt_inr(intraday_ref, decimals=2)}" if intraday_ref is not None else ""
+    ref_suffix = f" | Indicative price {_fmt_inr(intraday_ref, decimals=2)}" if intraday_ref is not None else ""
 
     levels = _as_dict(data.get("levels"))
     regime = _as_dict(data.get("regime"))
